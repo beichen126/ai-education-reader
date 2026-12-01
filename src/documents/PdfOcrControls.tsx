@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Modal, Button } from '../dsh/primitives'
 import { useCopyFeedback } from '../dsh/primitives/use-copy-feedback'
 import { useSettings } from '../engine/settings-store'
 import { getAttachment } from '../engine/attachment-service'
 import type { Attachment } from '../engine/types'
-import { ensurePageOcr, readPageOcr } from './document-ocr'
+import { clearPageOcr, ensurePageOcr, readPageOcr } from './document-ocr'
 import { deepSeekServiceProfiles as deepSeekOcrProfiles, selectedDeepSeekServiceProfile as selectedOcrProfile, selectDeepSeekServiceProfile as selectOcrProfile } from '../engine/deepseek-service-profile'
-import type { OcrPage } from '../api/deepseek-ocr'
+import { ocrPageIssue, recognizedOcrText, type OcrPage } from '../api/deepseek-ocr'
+import { clearImageOcr, ensureProjectImageOcr } from '../projects/project-materials'
+import { getSessionsCurrent, useSessions } from '../engine/sessions-store'
+import { branchThreadKey, flushDraft, getDraft, setDraftText } from '../engine/draft-store'
+import { getActiveBranch, getBranch } from '../branches/branch-store'
 import { tx } from '../engine/locale'
 import css from './pdf-ocr.module.css'
 
@@ -16,7 +20,7 @@ function OcrProfileChoice() {
   const profiles = deepSeekOcrProfiles()
   return <div className={css.profile}>
     {profiles.length > 0 ? <label>{tx('OCR 使用', 'OCR account')} <select aria-label="DeepSeek OCR 配置" value={selectedOcrProfile()?.id || ''} onChange={e => { selectOcrProfile(e.target.value); refresh(n => n + 1) }}>{profiles.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label> : <span>{tx('请在 API 配置中保存 DeepSeek 官方 Key，无需切换当前对话模型。', 'Save a DeepSeek official API profile first; keep your current chat model.')}</span>}
-    <small>{tx('仅未识别的页面发送到 DeepSeek，按服务计费；已保存结果直接复用。', 'Only uncached pages are sent to DeepSeek and may be billed. Saved results are reused.')}</small>
+    <small>{tx('缺少可用结果或主动重识别时调用 DeepSeek，按服务计费。异常结果会自动重试一次。', 'DeepSeek is called for missing or refreshed results and may charge for usage. Unusable results are retried once.')}</small>
   </div>
 }
 
@@ -27,17 +31,16 @@ export function PdfContextMode({ value, onChange, disabled = false }: { value: '
   </div>
 }
 
-export function AttachmentPageOcr({ attachmentId }: { attachmentId: string }) {
+export function AttachmentPageOcr({ attachmentId, onUpdate }: { attachmentId: string; onUpdate?: (result: OcrPage | undefined) => void }) {
   const [attachment, setAttachment] = useState<Attachment>()
   useEffect(() => {
     let active = true
     void getAttachment(attachmentId).then(value => { if (active) setAttachment(value) }).catch(() => {})
     return () => { active = false }
   }, [attachmentId])
-  if (attachment?.id !== attachmentId || !attachment.source) return null
-  const { documentId, pageNumber } = attachment.source
-  if (!documentId && !attachment.ocr) return null
-  return <PdfPageOcrButton key={attachmentId} documentId={documentId} page={pageNumber} cached={attachment.ocr} startOnOpen render={async () => {
+  if (attachment?.id !== attachmentId || attachment.transcript) return null
+  const { documentId, pageNumber } = attachment.source ?? {}
+  return <PdfPageOcrButton key={attachmentId} documentId={documentId} page={pageNumber} attachmentId={attachmentId} cached={attachment.ocr ?? attachment.materialOcr} startOnOpen={!!attachment.source} onAttachmentUpdate={onUpdate} render={async () => {
     const { readDocumentSourceBlob } = await import('./document-service')
     const { openPdfSession, closePdfSession, renderSessionPage } = await import('../pdf/pdf-session')
     const { session } = await openPdfSession(await readDocumentSourceBlob(documentId!))
@@ -46,14 +49,18 @@ export function AttachmentPageOcr({ attachmentId }: { attachmentId: string }) {
   }} />
 }
 
-export function PdfPageOcrButton({ documentId, page, render, cached, startOnOpen = false }: { documentId?: string; page: number; render: () => Promise<Blob>; cached?: OcrPage; startOnOpen?: boolean }) {
+export function PdfPageOcrButton({ documentId, page, attachmentId, render, cached, startOnOpen = false, onAttachmentUpdate }: { documentId?: string; page?: number; attachmentId?: string; render: () => Promise<Blob>; cached?: OcrPage; startOnOpen?: boolean; onAttachmentUpdate?: (result: OcrPage | undefined) => void }) {
   const [open, setOpen] = useState(false), [result, setResult] = useState(cached), [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const [libraryPage, setLibraryPage] = useState(!!documentId)
   const generation = useRef(0)
   useEffect(() => {
     const token = ++generation.current
     setResult(cached); setBusy(false); setError(''); setOpen(false)
-    if (documentId) void readPageOcr(documentId, page).then(r => {
-      if (r && token === generation.current) setResult(r)
+    setLibraryPage(!!documentId)
+    if (documentId && page) void readPageOcr(documentId, page).then(r => {
+      if (token !== generation.current) return
+      setLibraryPage(r !== null)
+      if (r !== null) setResult(r)
     }).catch(() => {})
     return () => { generation.current++ }
   }, [documentId, page, cached])
@@ -66,37 +73,133 @@ export function PdfPageOcrButton({ documentId, page, render, cached, startOnOpen
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [open])
-  async function recognize() {
-    if (!documentId || busy) return
+  const canChange = libraryPage || !!attachmentId
+  async function update(action: 'recognize' | 'refresh' | 'clear') {
+    if (!canChange || busy) return
     const token = generation.current
     setBusy(true); setError('')
-    try { const r = await ensurePageOcr(documentId, page, render); if (token === generation.current) setResult(r) }
+    try {
+      let next: OcrPage | undefined
+      if (libraryPage && documentId && page) {
+        if (action === 'clear') await clearPageOcr(documentId, page)
+        else next = await ensurePageOcr(documentId, page, render, { refresh: action === 'refresh' })
+      } else if (attachmentId) {
+        if (action === 'clear') await clearImageOcr(attachmentId)
+        else next = await ensureProjectImageOcr(attachmentId, action === 'refresh')
+        onAttachmentUpdate?.(next)
+      }
+      if (token === generation.current) setResult(next)
+    }
     catch (e) { if (token === generation.current) setError(e instanceof Error ? e.message : 'OCR 失败') }
     finally { if (token === generation.current) setBusy(false) }
   }
+  async function openResult() {
+    setOpen(true)
+    const token = generation.current
+    if (documentId && page) {
+      try {
+        const latest = await readPageOcr(documentId, page)
+        if (token !== generation.current || busy) return
+        if (latest !== null) setResult(latest)
+        if (latest === undefined && startOnOpen && selectedOcrProfile()) void update('recognize')
+      } catch { /* Keep the currently displayed text if local storage is unavailable. */ }
+    } else if (startOnOpen && !result && selectedOcrProfile()) void update('recognize')
+  }
   return <>
-    <button type="button" className={css.trigger} disabled={!documentId && !result} onClick={() => {
-      setOpen(true)
-      if (startOnOpen && !result && selectedOcrProfile()) void recognize()
-    }} data-testid="pdf-page-ocr">{result ? tx('查看 OCR', 'View OCR') : tx('OCR 识别', 'OCR')}</button>
-    {open && <Modal open onClose={() => setOpen(false)} title={tx('第 ' + page + ' 页 · DeepSeek OCR', 'Page ' + page + ' · DeepSeek OCR')} closeLabel={tx('关闭', 'Close')} className={css.modal} rootClassName={css.overlay}>
-      {!result && <OcrProfileChoice />}
-      {error && <p role="alert">{error}</p>}
-      {result ? <OcrResult result={result} /> : <Button variant="primary" disabled={busy || !selectedOcrProfile()} onClick={() => void recognize()}>{busy ? tx('正在识别并保存…', 'Recognizing and saving…') : tx('识别并保存此页', 'Recognize and save page')}</Button>}
-      {busy && <p>{tx('关闭窗口后，已开始的识别仍会完成并保存。', 'An OCR request already started will finish and save even if you close this window.')}</p>}
+    <button type="button" className={css.trigger} disabled={!canChange && !result} onClick={() => void openResult()} data-testid="pdf-page-ocr">{result ? tx('查看 OCR', 'View OCR') : tx('OCR 识别', 'OCR')}</button>
+    {open && <Modal open onClose={() => setOpen(false)} title={page ? tx('第 ' + page + ' 页 · DeepSeek OCR', 'Page ' + page + ' · DeepSeek OCR') : 'DeepSeek OCR'} closeLabel={tx('关闭', 'Close')} className={css.modal} contentClassName={css.content} rootClassName={css.overlay}>
+      {!result && canChange && <OcrProfileChoice />}
+      {error && <p className={css.status} role="alert">{error}</p>}
+      {result && <OcrResult key={result.recognizedAt} result={result} />}
+      {canChange && <div className={css.resultActions}>
+        <Button variant={result ? 'outline' : 'primary'} disabled={busy || !selectedOcrProfile()} onClick={() => void update(result ? 'refresh' : 'recognize')}>
+          {result ? tx('重新识别', 'Recognize again') : tx('识别并保存此页', 'Recognize and save page')}
+        </Button>
+        {result && <Button variant="outline" disabled={busy} onClick={() => void update('clear')}>{tx('清除 OCR', 'Clear OCR')}</Button>}
+      </div>}
+      {busy && <p className={css.status} role="status">{tx('正在处理 OCR…', 'Processing OCR…')}</p>}
     </Modal>}
   </>
 }
 
 function OcrResult({ result }: { result: OcrPage }) {
-  const copy = useCopyFeedback(result.text)
+  const issue = ocrPageIssue(result)
+  const text = issue ? '' : recognizedOcrText(result)
+  const reader = useRef<HTMLDivElement>(null)
+  const anchor = useRef<number | null>(null)
+  const pickedForInsert = useRef('')
+  const insertedByTouch = useRef(false)
+  const [nativeSelection, setNativeSelection] = useState('')
+  const [touchSelection, setTouchSelection] = useState<{ from: number; to: number }>()
+  const [slideSelect, setSlideSelect] = useState(false)
+  const [notice, setNotice] = useState('')
+  const conversationId = useSessions(s => s.current)
+  const copy = useCopyFeedback(text)
+  useEffect(() => {
+    const update = () => {
+      const selection = window.getSelection()
+      setNativeSelection(selection && reader.current?.contains(selection.anchorNode) && reader.current.contains(selection.focusNode) ? selection.toString().trim() : '')
+    }
+    document.addEventListener('selectionchange', update)
+    return () => document.removeEventListener('selectionchange', update)
+  }, [])
+  const offsetAt = (event: PointerEvent<HTMLDivElement>): number | null => {
+    const caret = document.caretRangeFromPoint?.(event.clientX, event.clientY)
+    if (!caret || !reader.current?.contains(caret.startContainer)) return null
+    const prefix = document.createRange()
+    prefix.selectNodeContents(reader.current)
+    prefix.setEnd(caret.startContainer, caret.startOffset)
+    return prefix.toString().length
+  }
+  const selected = nativeSelection || (touchSelection ? text.slice(touchSelection.from, touchSelection.to).trim() : '')
+  async function insert(insertText: string) {
+    if (!conversationId) return
+    try {
+      const branchId = await getActiveBranch(conversationId)
+      const branch = branchId ? await getBranch(branchId) : undefined
+      if (getSessionsCurrent() !== conversationId) return
+      const key = branch?.conversationId === conversationId ? branchThreadKey(branch.id) : conversationId
+      const previous = getDraft(key).text
+      setDraftText(key, previous.trim() ? previous.trimEnd() + '\n\n' + insertText : insertText)
+      await flushDraft(key)
+      setNotice(tx('已加入提问草稿', 'Added to the draft'))
+    } catch { setNotice(tx('无法加入提问草稿，请重试。', 'Could not add to the draft. Try again.')) }
+  }
   return <>
-    {result.finishReason === 'length' && <p>{tx('已保存，服务返回的文字不完整。', 'Saved. The service returned partial text.')}</p>}
-    <textarea readOnly aria-label={tx('OCR 结果', 'OCR result')} value={result.text || tx('本页未识别出文字', 'No text found')} className={css.result} />
+    {issue && <p className={css.status} role="alert">{issue}</p>}
+    {text && <div ref={reader} tabIndex={0} role="region" aria-label={tx('OCR 结果', 'OCR result')} className={css.result} data-slide-select={slideSelect || undefined}
+      onPointerDown={event => {
+        if (!slideSelect || event.pointerType === 'mouse') return
+        anchor.current = offsetAt(event)
+        if (anchor.current === null) return
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        window.getSelection()?.removeAllRanges()
+        setTouchSelection(undefined)
+      }} onPointerMove={event => {
+        const start = anchor.current
+        if (start === null || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+        const end = offsetAt(event)
+        if (end !== null) setTouchSelection({ from: Math.min(start, end), to: Math.max(start, end) })
+      }} onLostPointerCapture={() => { anchor.current = null }}>{touchSelection ? <>{text.slice(0, touchSelection.from)}<mark className={css.selection}>{text.slice(touchSelection.from, touchSelection.to)}</mark>{text.slice(touchSelection.to)}</> : text}</div>}
     <div className={css.resultActions}>
-      <Button variant="outline" disabled={!result.text.trim()} onClick={copy.onCopy} aria-live="polite">
+      {text && <Button variant="outline" aria-pressed={slideSelect} className={css.slideToggle} onClick={() => setSlideSelect(value => !value)}>{slideSelect ? tx('恢复滚动', 'Resume scrolling') : tx('滑动选字', 'Drag to select')}</Button>}
+      <Button variant="outline" disabled={!text} onClick={copy.onCopy} aria-live="polite">
         {copy.copied ? tx('已复制', 'Copied') : copy.failed ? tx('复制失败，重试', 'Copy failed. Retry') : tx('复制 OCR 文本', 'Copy OCR text')}
       </Button>
+      <Button variant="primary" disabled={!conversationId || !text}
+        onPointerDown={() => { pickedForInsert.current = selected; insertedByTouch.current = false }}
+        onPointerUp={event => {
+          if (event.pointerType !== 'touch' || !event.currentTarget.contains(document.elementFromPoint(event.clientX, event.clientY))) return
+          insertedByTouch.current = true
+          void insert(pickedForInsert.current || selected || text)
+        }} onClick={event => {
+          if (event.detail && insertedByTouch.current) return
+          void insert((event.detail ? pickedForInsert.current || selected : selected) || text)
+        }}>
+        {selected ? tx('选中文字加入草稿', 'Add selection to draft') : tx('全文加入草稿', 'Add all text to draft')}
+      </Button>
     </div>
+    {notice && <p className={css.status} role="status">{notice}</p>}
   </>
 }

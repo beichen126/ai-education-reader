@@ -18,7 +18,7 @@ export async function prepareOcrPages(documentId: string, opts: PdfContextRender
       rendered = await opts.renderPage(page)
       if (opts.isCancelled?.()) throw new Error('已取消')
       return rendered.blob
-    }), opts.signal)
+    }, { signal: opts.signal }), opts.signal)
     // A cached OCR result already preserves the page text; only the retained visual preview is needed.
     if (keepPreview && !rendered) rendered = await opts.renderPage(page, CACHED_OCR_PREVIEW_EDGE)
     return { ...(rendered ?? { blob: deferredPdfPreview(), width: 1, height: 1, mimeType: 'image/png' }), ocr, previewDeferred: !rendered }

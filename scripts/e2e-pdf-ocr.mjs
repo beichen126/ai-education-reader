@@ -3,14 +3,14 @@ import {launchBrowser} from './e2e-browser.mjs'
 import {seedAndBoot} from './e2e-fixture.mjs'
 const browser=await launchBrowser()
 try {
- const page=await browser.newPage({viewport:{width:1100,height:850}}), requests=[],errors=[]
+ const page=await browser.newPage({viewport:{width:1100,height:850},hasTouch:true}), requests=[],errors=[]
  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
  page.on('pageerror',e=>errors.push(e.message))
- let ocrCalls=0
+ let ocrCalls=0, empty=false
  await page.route('https://api.deepseek.com/v1/tools/ocr',async route=>{
   assert.equal(route.request().headers().authorization,'Bearer ds-ocr-test')
   ocrCalls++
-  await route.fulfill({json:{object:'ocr.result',page_count:1,pages:[{index:0,text:'OCR lesson page '+ocrCalls,finish_reason:'stop'}]}})
+  await route.fulfill({json:{object:'ocr.result',page_count:1,pages:[{index:0,text:empty ? '   ' : 'OCR lesson page '+ocrCalls,finish_reason:'stop'}]}})
  })
  await page.route('**/chat/completions',async route=>{
   requests.push(route.request().postDataJSON())
@@ -25,7 +25,7 @@ try {
  const viewer = page.getByRole('dialog', {name:'PDF 页面查看',exact:true})
  await viewer.getByTestId('pdf-page-ocr').click()
  await page.getByLabel('OCR 结果',{exact:true}).waitFor()
- assert.equal(await page.getByLabel('OCR 结果',{exact:true}).inputValue(),'OCR lesson page 1')
+ assert.equal(await page.getByLabel('OCR 结果',{exact:true}).textContent(),'OCR lesson page 1')
  await page.getByRole('dialog').filter({has:page.getByLabel('OCR 结果',{exact:true})}).getByRole('button',{name:'关闭',exact:true}).click()
  await viewer.getByRole('button',{name:'关闭',exact:true}).click()
  await page.locator('[data-testid="reader-ctx-toggle"]').click()
@@ -55,7 +55,7 @@ try {
  assert.ok(ocrBox && closeBox && ocrBox.x + ocrBox.width <= closeBox.x && Math.abs(ocrBox.y - closeBox.y) < 1)
  if (process.env.READER_VISUAL_DIR) await page.screenshot({ path: process.env.READER_VISUAL_DIR + '/viewer-ocr.png' })
  await cachedButton.click()
- assert.equal(await page.getByLabel('OCR 结果',{exact:true}).inputValue(),'OCR lesson page 1')
+ assert.equal(await page.getByLabel('OCR 结果',{exact:true}).textContent(),'OCR lesson page 1')
  await page.getByRole('button',{name:'复制 OCR 文本',exact:true}).click()
  await page.getByRole('button',{name:'已复制',exact:true}).waitFor()
  assert.equal(await page.evaluate(() => navigator.clipboard.readText()),'OCR lesson page 1')
@@ -90,6 +90,45 @@ try {
  assert.equal(ocrCalls,1)
  assert.match(JSON.stringify(requests.at(-1)),/image_url/)
  assert.doesNotMatch(JSON.stringify(requests.at(-1)),/OCR lesson page/)
+ const imageComposer=page.getByRole('textbox',{name:'输入消息',exact:true})
+ await imageComposer.fill('我的问题')
+ await page.locator('[data-testid="sidebar-entry-files"], [data-testid="rail-files"]').first().click()
+ await page.locator('[data-testid^="doc-open-"]').first().click()
+ await page.setViewportSize({width:390,height:844})
+ await page.getByTestId('document-reader').getByTestId('pdf-page-ocr').first().click()
+ const result=page.getByLabel('OCR 结果',{exact:true})
+ await result.waitFor()
+ assert.ok((await result.boundingBox()).height > 400)
+ await page.getByRole('button',{name:'滑动选字',exact:true}).click()
+ const bounds=await result.evaluate(element=>[0,10].map(offset=>{
+   const range=document.createRange();range.setStart(element.firstChild,offset);range.collapse(true)
+   const box=range.getBoundingClientRect();return {x:box.x,y:box.y+box.height/2}
+ }))
+ const cdp=await page.context().newCDPSession(page)
+ for (const [type,touchPoints] of [['touchStart',[bounds[0]]],['touchMove',[bounds[1]]],['touchEnd',[]]]) {
+   await cdp.send('Input.dispatchTouchEvent',{type,touchPoints})
+ }
+ const insertButton=page.getByRole('button',{name:'选中文字加入草稿',exact:true})
+ await insertButton.waitFor()
+ await insertButton.tap()
+ await page.getByText('已加入提问草稿',{exact:true}).waitFor({timeout:6000})
+ empty=true
+ await page.getByRole('button',{name:'重新识别',exact:true}).click()
+ await page.getByText(/OCR 没有识别出文字.*自动重试/).waitFor()
+ assert.equal(ocrCalls,3)
+ assert.equal(await result.textContent(),'OCR lesson page 1','failed replacement preserves the last usable OCR')
+ await page.getByRole('button',{name:'清除 OCR',exact:true}).click()
+ await result.waitFor({state:'hidden'})
+ await page.keyboard.press('Escape')
+ await page.getByTestId('document-reader').getByTestId('pdf-page-ocr').first().click()
+ await page.getByRole('button',{name:'识别并保存此页',exact:true}).waitFor()
+ assert.equal(await result.count(),0,'cleared OCR does not reappear after reopening')
+ empty=false
+ await page.getByRole('button',{name:'识别并保存此页',exact:true}).click()
+ await page.getByText('OCR lesson page 4',{exact:true}).waitFor()
+ await page.keyboard.press('Escape')
+ await page.getByTestId('document-reader').getByRole('button',{name:'关闭',exact:true}).click()
+ assert.equal(await imageComposer.inputValue(),'我的问题\n\nOCR lesson')
  assert.deepEqual(errors,[])
  console.log('PASS PDF page OCR preview, original image preview, text-only model request, unchanged composer, credential separation, persistent reuse and mobile layout')
 } finally {await browser.close()}

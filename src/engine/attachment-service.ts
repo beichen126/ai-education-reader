@@ -478,6 +478,7 @@ export async function toModelAttachment(id: StableId, mode?: 'image' | 'ocr'): P
     return { text: ocrContextText(ocr, meta.name) }
   }
   if (meta?.transcript) { const {validTranscript,transcriptContext}=await import('../youtube/transcript'); if(!validTranscript(meta.transcript))throw new AttachmentError('read-failed','invalid transcript'); return {text:transcriptContext(meta.transcript)} }
+  if (mode === 'ocr' && meta) return { text: '【OCR · ' + meta.name + '】\n（此附件的 OCR 文字已清除或不可用。）' }
   if (mode === 'ocr') throw new AttachmentError('read-failed', 'missing OCR metadata')
   return toDataUrl(id)
 }

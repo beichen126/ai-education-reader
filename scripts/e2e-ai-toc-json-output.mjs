@@ -5,7 +5,7 @@ import { seedAndBoot } from './e2e-fixture.mjs'
 const browser = await launchBrowser()
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' }
 try {
-  for (const scenario of ['six-pages', 'unsupported-json', 'length-error', 'missing-deepseek-key', 'truncated-ocr']) {
+  for (const scenario of ['six-pages', 'unsupported-json', 'length-error', 'missing-deepseek-key', 'truncated-ocr', 'empty-ocr', 'repeated-ocr', 'refreshed-cache']) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
     const page = await context.newPage()
     const requests = [], errors = [], ocrCalls = []
@@ -16,7 +16,10 @@ try {
       assert.equal(route.request().headers().authorization, 'Bearer deepseek-test-key')
       assert.match(route.request().headers()['content-type'], /multipart\/form-data/)
       ocrCalls.push(route.request())
-      return route.fulfill({ headers: cors, json: { object: 'ocr.result', page_count: 1, pages: [{ index: 0, text: 'OCR fixture chapter ... 12', finish_reason: scenario === 'truncated-ocr' ? 'length' : 'stop' }] } })
+      const text = scenario === 'empty-ocr' ? ' <｜box｜>123<｜/box｜> ' :
+        scenario === 'repeated-ocr' && ocrCalls.length === 1 ? 'Repeated words. '.repeat(40) :
+          scenario === 'refreshed-cache' && ocrCalls.length === 1 ? 'Old OCR text' : 'OCR fixture chapter ... 12'
+      return route.fulfill({ headers: cors, json: { object: 'ocr.result', page_count: 1, pages: [{ index: 0, text, finish_reason: scenario === 'truncated-ocr' ? 'length' : 'stop' }] } })
     })
     await page.route('**/chat/completions', route => {
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
@@ -29,7 +32,8 @@ try {
       const text = body.messages.at(-1).content
       const pageCount = text.split('OCR fixture chapter ... 12').length - 1
       assert.equal(pageCount, scenario === 'six-pages' ? 6 : 1)
-      assert.equal(ocrCalls.length, pageCount, 'all OCR finishes before calling the model')
+      const extraOcrCall = scenario === 'repeated-ocr' || scenario === 'refreshed-cache'
+      assert.equal(ocrCalls.length, pageCount + Number(extraOcrCall), 'all OCR finishes before calling the model')
       assert.match(body.messages[0].content, /determine its hierarchy across pages/)
       transcriptionCalls++
       if (scenario === 'unsupported-json') return route.fulfill({ status: 400, headers: cors, json: { error: { message: 'response_format is unsupported' } } })
@@ -45,17 +49,28 @@ try {
     await page.locator('[data-testid="sidebar-entry-files"]').click()
     await page.locator('[data-testid="document-library"] input[type="file"]').setInputFiles('test/fixtures/no-outline.pdf')
     await page.locator('[data-testid="reader-page-img"]').waitFor({ state: 'visible', timeout: 30000 })
+    if (scenario === 'refreshed-cache') {
+      const pageInput = page.getByTestId('reader-page-input')
+      await pageInput.fill('7')
+      await pageInput.press('Enter')
+      await page.getByTestId('pdf-page-ocr').click()
+      await page.getByRole('button', { name: 'Recognize and save page' }).click()
+      await page.getByText('Old OCR text', { exact: true }).waitFor()
+      await page.getByRole('button', { name: 'Recognize again' }).click()
+      await page.getByText('OCR fixture chapter ... 12', { exact: true }).waitFor()
+      await page.keyboard.press('Escape')
+    }
     await page.locator('[data-testid="reader-toc-ai"]').click()
     await page.locator('[data-testid="toc-thumb-7"]').click()
     if (scenario === 'six-pages') for (const n of [3, 4, 5, 6, 8]) await page.getByTestId('toc-thumb-' + n).click()
     await page.locator('[data-testid="toc-picker-start"]').click()
-    if (scenario === 'truncated-ocr') {
+    if (scenario === 'truncated-ocr' || scenario === 'empty-ocr') {
       const notice = page.getByTestId('ai-toc-progress-error')
       await notice.waitFor({ state: 'visible' })
-      assert.match(await notice.textContent(), /PDF page 7 OCR failed: OCR text was truncated/)
+      assert.match(await notice.textContent(), /PDF page 7 OCR failed: OCR (output reached its length limit|found no text).*automatic retry/)
       assert.equal(requests.length, 0)
-      assert.equal(ocrCalls.length, 1)
-      console.log('PASS truncated OCR reports the affected page before calling the model')
+      assert.equal(ocrCalls.length, 2)
+      console.log('PASS ' + scenario + ' reports the affected page after one retry without calling the model')
       await context.close()
       continue
     }
@@ -80,7 +95,7 @@ try {
       assert.equal(await page.locator('[data-testid="toc-review-item-1"]').count(), 1)
     }
     assert.equal(transcriptionCalls, 1, 'only one model call per run, including failures')
-    assert.equal(ocrCalls.length, scenario === 'six-pages' ? 6 : 1)
+    assert.equal(ocrCalls.length, scenario === 'six-pages' ? 6 : scenario === 'repeated-ocr' || scenario === 'refreshed-cache' ? 2 : 1)
     assert.equal(requests[0].response_format.type, 'json_object')
     assert.equal(requests[0].max_tokens, 32768)
     assert.equal(requests[0].thinking.type, 'disabled')

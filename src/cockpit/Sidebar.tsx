@@ -8,7 +8,7 @@ import { localizedConversationTitle, t, tx } from '../engine/locale'
 import { uiActions } from '../engine/ui-store'
 import { galleryActions } from '../gallery/gallery-store'
 import { documentUiActions } from '../documents/document-ui-store'
-import { layoutStore, persistSidebarLayout, useLayoutStore } from '../engine/layout-store'
+import { layoutStore, navigateProjects, persistSidebarLayout, useLayoutStore, type ProjectNavigation } from '../engine/layout-store'
 import { SIDEBAR_COMPACT_THRESHOLD } from '../dsh/layout/columns'
 import { displayTitle, sanitizeTitle, MAX_TITLE_LEN } from '../engine/session-title'
 import { IconNewChatOutline16, IconSearchOutline16, IconSettingsOutline16, IconClockOutline16, IconFullscreenOutline16, IconFolderOpenOutline16, IconListPenOutline16, IconArchiveOutline20, Input } from '../dsh/primitives'
@@ -27,9 +27,9 @@ export function Sidebar({ collapsed, width }: { collapsed: boolean; width: numbe
   const current = useSessions(s => s.current)
   const currentConv = useSessions(s => s.byId[s.current || ''])
   const projects = useProjects()
-  const [projectMode, setProjectMode] = useState(false)
-  const [projectScope, setProjectScope] = useState('')
-  const project = projectMode ? projects.find(item => item.id === projectScope) : undefined
+  const navigation = useLayoutStore(s => s.projectNavigation)
+  const projectMode = navigation.view !== 'chats'
+  const project = navigation.view === 'project' ? projects.find(item => item.id === navigation.projectId) : undefined
   const [q, setQ] = useState('')
   const [showArchive, setShowArchive] = useState(false)
   const [organizationError, setOrganizationError] = useState(false)
@@ -43,8 +43,13 @@ export function Sidebar({ collapsed, width }: { collapsed: boolean; width: numbe
     ? (b.archivedAt ?? 0) - (a.archivedAt ?? 0)
     : (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0))
   const toggleArchive = () => { setShowArchive(value => !value); setQ(''); setOrganizationError(false) }
+  const navigate = (next: ProjectNavigation) => {
+    setShowArchive(false); setQ(''); setOrganizationError(false)
+    void navigateProjects(next).catch(() => setOrganizationError(true))
+  }
   const openProject = (selected: ReaderProject) => {
-    setProjectScope(selected.id); setProjectMode(true); setShowArchive(false); setQ('')
+    navigate({ view: 'project', projectId: selected.id })
+    if (currentConv?.projectId === selected.id && currentConv.archivedAt === undefined) return
     const existing = sessions.find(session => session.projectId === selected.id && session.archivedAt === undefined)
     if (existing) void sessionsActions.open(existing.id).catch(() => setOrganizationError(true))
   }
@@ -122,9 +127,7 @@ export function Sidebar({ collapsed, width }: { collapsed: boolean; width: numbe
       <div className={css.sidebarSection + ' ' + css.historyHeading}>
         <span>{projectMode && !project ? tx('项目', 'Projects') : showArchive ? tx('已归档会话', 'Archived chats') : tx('会话', 'Chats')}</span>
         <div className={css.historyActions}>
-        <button type="button" className={css.archiveToggle} data-testid="sidebar-projects" aria-pressed={projectMode} onClick={() => {
-          setProjectMode(value => !value); setProjectScope(''); setQ(''); setShowArchive(false)
-        }}><IconFolderOpenOutline16 size={15} /> {tx('项目', 'Projects')}</button>
+        <button type="button" className={css.archiveToggle} data-testid="sidebar-projects" aria-pressed={projectMode} onClick={() => navigate({ view: projectMode ? 'chats' : 'projects' })}><IconFolderOpenOutline16 size={15} /> {tx('项目', 'Projects')}</button>
         <button type="button" className={css.archiveToggle} aria-pressed={showArchive} onClick={toggleArchive}>
           <IconArchiveOutline20 size={15} /> {tx('归档', 'Archive')}
         </button>
@@ -132,7 +135,7 @@ export function Sidebar({ collapsed, width }: { collapsed: boolean; width: numbe
       </div>
       <div className={css.sidebarSearch}><Input icon={<IconSearchOutline16 />} value={q} onChange={e => setQ(e.target.value)} placeholder={projectMode && !project ? tx('搜索项目…', 'Search projects…') : showArchive ? tx('搜索归档…', 'Search archive…') : t('sidebar.search')} /></div>
       {project && <div className={css.projectHeading} data-testid="project-heading">
-        <button className={css.archiveToggle} type="button" aria-label={tx('返回项目', 'Back to projects')} onClick={() => { setProjectMode(true); setProjectScope(''); setQ(''); setShowArchive(false) }}>‹</button>
+        <button className={css.archiveToggle} type="button" aria-label={tx('返回项目', 'Back to projects')} onClick={() => navigate({ view: 'projects' })}>‹</button>
         <strong className={css.sessionTitle}>{project.name}</strong>
       </div>}
       {organizationError && <div className={css.sidebarEmpty} role="alert">{tx('会话状态未能保存，请重试。', 'Could not update the chat. Try again.')}</div>}

@@ -73,10 +73,8 @@ export async function extractAiToc(opts: {
         try {
           const ocr = await ensurePageOcr(documentId, page,
             async () => (await renderSessionThumbnail(session, page, AI_TOC_RENDER_EDGE, workSignal)).blob,
-            cached => cached.finishReason === 'stop' && !!recognizedOcrText(cached))
+            { signal: workSignal })
           text = recognizedOcrText(ocr)
-          if (ocr.finishReason === 'length') throw new Error(tx('OCR 文本被截断。', 'OCR text was truncated.'))
-          if (!text) throw new Error(tx('OCR 未识别到文字。', 'OCR found no text.'))
         } catch (error) {
           const detail = error instanceof Error ? error.message : tx('请重试。', 'Try again.')
           throw new Error(tx('第 ' + page + ' 页 OCR 失败：', 'PDF page ' + page + ' OCR failed: ') + detail)

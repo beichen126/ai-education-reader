@@ -74,7 +74,13 @@ export function App() {
   const productGuideCheckedRef = useRef(false)
   const bootFn = useCallback(async () => {
     setBoot('loading')
-    try { await migrateLegacyPrompts(); await migratePromptSimplification(); await Promise.all([initSettings(), initLayout()]); await initStore(); setBoot('ready') }
+    try {
+      await migrateLegacyPrompts()
+      await migratePromptSimplification()
+      await Promise.all([initSettings(), initLayout(), reloadProjects().catch(() => {})])
+      await initStore()
+      setBoot('ready')
+    }
     catch (e) { console.error('本地数据载入失败', e); setBoot('error') }
   }, [])
   useEffect(() => { void bootFn() }, [bootFn])
@@ -104,7 +110,6 @@ export function App() {
     // P2: conservative attachment-graph reachability cleanup after boot (best-effort, never
     // blocks boot, never deletes fresh/in-flight data, no modal — diagnostics only).
     void cleanupOrphanAttachments().catch(() => {})
-    void reloadProjects().catch(() => {})
     // One-time best-effort persistent-storage request (never blocks; failure is a no-op).
     if (!persistRequestedRef.current) { persistRequestedRef.current = true; void requestStoragePersist().catch(() => {}) }
   }, [boot])

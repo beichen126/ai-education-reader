@@ -13,7 +13,8 @@ import { clampIndex } from './zoom'
 import css from './gallery.module.css'
 import { tx } from '../engine/locale'
 import { useBackTarget } from '../engine/back-navigation'
-import { deleteUnreferencedAttachments, getAttachment } from '../engine/attachment-service'
+import { deleteUnreferencedAttachments } from '../engine/attachment-service'
+import { usableOcrPage } from '../api/deepseek-ocr'
 import type { MaterialModes } from '../engine/types'
 import { Modal, Button } from '../dsh/primitives'
 import { timestamp, type YoutubeTranscript } from '../youtube/transcript'
@@ -36,7 +37,7 @@ export function Gallery() {
   const [sendMode, setSendMode] = useState<'auto' | 'image' | 'ocr'>('auto')
   const [confirm, setConfirm] = useState<'ocr' | 'delete'>()
   const [busy, setBusy] = useState(false)
-  const [recognized, setRecognized] = useState<Set<string>>(new Set())
+  const [ocrOverrides, setOcrOverrides] = useState<Map<string, boolean>>(new Map())
   const [notice, setNotice] = useState('')
   const operation = useRef<AbortController>()
   const [continuous, setContinuous] = useState(false)
@@ -120,7 +121,8 @@ export function Gallery() {
     suppressClick.current = drag.current.moved && event.type === 'pointerup'
     drag.current = undefined
   }
-  const hasOcr = (id: string) => !!(metaById.get(id)?.ocr || metaById.get(id)?.materialOcr || recognized.has(id))
+  const hasOcr = (id: string) => ocrOverrides.get(id) ?? usableOcrPage(metaById.get(id)?.ocr ?? metaById.get(id)?.materialOcr)
+  const updateOcrAvailability = (id: string, available: boolean) => setOcrOverrides(previous => new Map(previous).set(id, available))
   function addToDraft(ids: string[], mode: typeof sendMode) {
     const images = ids.filter(id => !transcriptById.has(id))
     const modes: MaterialModes = Object.fromEntries(images.map(id => [id, mode === 'auto' ? hasOcr(id) ? 'ocr' : 'image' : mode]))
@@ -151,7 +153,7 @@ export function Gallery() {
         for (const id of missingOcr) {
           if (controller.signal.aborted) return
           await ensureProjectImageOcr(id)
-          if (!controller.signal.aborted) setRecognized(previous => new Set([...previous, id]))
+          if (!controller.signal.aborted) updateOcrAvailability(id, true)
         }
       }
       if (controller.signal.aborted || !galleryActions.isOpenFor(convId, project?.id)) return
@@ -221,7 +223,6 @@ export function Gallery() {
   useEffect(() => {
     setProjectError('')
     setNotice('')
-    setRecognized(new Set())
   }, [g.open, project?.id])
   useEffect(() => {
     endSelection()
@@ -298,7 +299,7 @@ export function Gallery() {
             </div>}
           </div>
         ) : (
-          <GalleryViewer imageIds={imageIds} index={clampIndex(g.attachmentId ? imageIds.indexOf(g.attachmentId) : g.index, count)} materialAction={id => shared.has(id) ? addAction(id) : null} />
+          <GalleryViewer imageIds={imageIds} index={clampIndex(g.attachmentId ? imageIds.indexOf(g.attachmentId) : g.index, count)} materialAction={id => shared.has(id) ? addAction(id) : null} onOcrUpdate={updateOcrAvailability} />
         )}
       {confirm && <Modal open rootClassName={css.projectModal} title={confirm === 'delete' ? tx('从项目删除资料', 'Remove project materials') : tx('识别所选图片', 'Recognize selected images')} closeLabel={tx('取消', 'Cancel')} onClose={() => setConfirm(undefined)} footer={<>
         <Button variant="outline" onClick={() => setConfirm(undefined)}>{tx('取消', 'Cancel')}</Button>
@@ -330,7 +331,7 @@ function Thumb({ id, index, showIndex = true, selection, mediaClass }: { id: str
     </button>
   )
 }
-function GalleryViewer({ imageIds, index, materialAction }: { imageIds: string[]; index: number; materialAction: (id: string) => React.ReactNode }) {
+function GalleryViewer({ imageIds, index, materialAction, onOcrUpdate }: { imageIds: string[]; index: number; materialAction: (id: string) => React.ReactNode; onOcrUpdate: (id: string, available: boolean) => void }) {
   const id = imageIds[index]
   const { url } = useAttachmentPreview(id)
   const count = imageIds.length
@@ -345,20 +346,10 @@ function GalleryViewer({ imageIds, index, materialAction }: { imageIds: string[]
       onNext={() => galleryActions.goto(clampIndex(index + 1, count))}
       onBackToList={galleryActions.showList}
       onClose={galleryActions.close}
-      headerAction={<>{materialAction(id)}<GalleryAttachmentAction key={id} id={id} /></>}
+      headerAction={<>{materialAction(id)}<AttachmentPageOcr key={id} attachmentId={id} onUpdate={result => onOcrUpdate(id, !!result)} /></>}
       labels={{ close: tx('关闭', 'Close'), prev: tx('上一张', 'Previous'), next: tx('下一张', 'Next'), backToList: tx('返回列表', 'Back to list'), dialog: tx('图片大图查看', 'Image viewer') }}
     />
   )
-}
-
-function GalleryAttachmentAction({ id }: { id: string }) {
-  const [attachment, setAttachment] = useState<Awaited<ReturnType<typeof getAttachment>>>()
-  useEffect(() => {
-    let active = true
-    void getAttachment(id).then(value => { if (active) setAttachment(value) }).catch(() => {})
-    return () => { active = false }
-  }, [id])
-  return attachment?.source ? <AttachmentPageOcr attachmentId={id} /> : null
 }
 
 function TranscriptCard({ transcript }: { transcript: YoutubeTranscript }) {

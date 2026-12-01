@@ -2,7 +2,7 @@ import { prepareOcrPages } from '../pdf/pdf-ocr-pages'
 import { tx } from '../engine/locale'
 import { waitForPdfOperation } from '../pdf/pdf-abort'
 import { countPdfRangePages, exceedsPdfContextHardLimit, expandPdfRangePages } from '../pdf/pdf-types'
-import { validOcrPage } from '../api/deepseek-ocr'
+import { usableOcrPage } from '../api/deepseek-ocr'
 import { idbGet } from '../storage/idb'
 
 // Document -> Context execution service (Stage 9.5 / v1.0.0, Part 0.7). One shared
@@ -75,7 +75,7 @@ export async function executeDocumentContext(opts: DocumentContextExecuteOptions
       if (opts.targetProjectId !== undefined && opts.selection.contextMode === 'ocr' &&
         !exceedsPdfContextHardLimit(total) && expandPdfRangePages(ranges).every(page => {
           const cached = doc.ocrPages?.[page]
-          return validOcrPage(cached) && cached.finishReason === 'stop'
+          return usableOcrPage(cached)
         })) {
         // Only lower the JPEG2000 decode budget when no page needs OCR input.
         previewDecodeBudget = 12 * 1024 * 1024

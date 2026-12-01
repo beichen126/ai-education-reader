@@ -4,8 +4,10 @@ import { SIDEBAR_DEFAULT, SIDEBAR_MIN, SIDEBAR_MAX, DETAILS_DEFAULT, DETAILS_MIN
 import { getSetting, setSetting } from '../storage/storage'
 
 export const LAYOUT_PREFERENCES_KEY = 'layoutPreferences'
+const PROJECT_NAVIGATION_KEY = 'projectNavigation'
+export type ProjectNavigation = { view: 'chats' } | { view: 'projects' } | { view: 'project'; projectId: string }
 export type LayoutPreferences = { version: 1; sidebar: number; lastExpandedSidebar: number }
-export type LayoutState = { sidebar: number; lastExpandedSidebar: number; details: number; narrow: boolean; narrowExpanded: boolean }
+export type LayoutState = { sidebar: number; lastExpandedSidebar: number; details: number; narrow: boolean; narrowExpanded: boolean; projectNavigation: ProjectNavigation }
 
 export function normalizeExpandedSidebarWidth(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -23,7 +25,7 @@ export function normalizeLayoutPreferences(value: unknown): LayoutPreferences {
   }
 }
 
-export const layoutStore = createStore<LayoutState>(() => ({ sidebar: SIDEBAR_DEFAULT, lastExpandedSidebar: SIDEBAR_DEFAULT, details: 0, narrow: false, narrowExpanded: false }), {
+export const layoutStore = createStore<LayoutState>(() => ({ sidebar: SIDEBAR_DEFAULT, lastExpandedSidebar: SIDEBAR_DEFAULT, details: 0, narrow: false, narrowExpanded: false, projectNavigation: { view: 'chats' } }), {
   setSidebar: (d, px) => {
     if (px === 0) return { ...d, sidebar: 0 }
     const sidebar = normalizeExpandedSidebarWidth(px)
@@ -33,6 +35,7 @@ export const layoutStore = createStore<LayoutState>(() => ({ sidebar: SIDEBAR_DE
   // a gesture may still finish by snapping back to the collapsed rail.
   previewSidebar: (d, px) => ({ ...d, sidebar: px === 0 ? 0 : normalizeExpandedSidebarWidth(px) }),
   hydrateSidebar: (d, preferences) => ({ ...d, ...normalizeLayoutPreferences(preferences) }),
+  setProjectNavigation: (d, projectNavigation: ProjectNavigation) => ({ ...d, projectNavigation }),
   setDetails: (d, px) => ({ ...d, details: clampWidth(px, DETAILS_MIN, DETAILS_MAX) }),
   toggleSidebar: (d) => ({ ...d, sidebar: d.sidebar === 0 ? d.lastExpandedSidebar : 0 }),
   // Narrow rail <-> expanded full sidebar. On a narrow viewport the rendered
@@ -49,11 +52,23 @@ export function useLayoutStore<T>(sel: (s: LayoutState) => T): T { return useSto
 
 let persistQueue: Promise<unknown> = Promise.resolve()
 
-/** Load the last desktop sidebar state. Missing/corrupt legacy values safely use defaults. */
+/** Load sidebar geometry and navigation before displaying the app. */
 export async function initLayout(): Promise<void> {
-  let stored: unknown
-  try { stored = await getSetting(LAYOUT_PREFERENCES_KEY) } catch { stored = undefined }
-  layoutStore.actions.hydrateSidebar(normalizeLayoutPreferences(stored))
+  const [preferences, navigation] = await Promise.all([
+    getSetting(LAYOUT_PREFERENCES_KEY).catch(() => undefined),
+    getSetting(PROJECT_NAVIGATION_KEY).catch(() => undefined),
+  ])
+  layoutStore.actions.hydrateSidebar(preferences)
+  if (navigation?.view === 'project' && typeof navigation.projectId === 'string' && navigation.projectId) {
+    layoutStore.actions.setProjectNavigation({ view: 'project', projectId: navigation.projectId })
+  } else {
+    layoutStore.actions.setProjectNavigation({ view: navigation?.view === 'projects' ? 'projects' : 'chats' })
+  }
+}
+
+export async function navigateProjects(navigation: ProjectNavigation): Promise<void> {
+  layoutStore.actions.setProjectNavigation(navigation)
+  await setSetting(PROJECT_NAVIGATION_KEY, navigation)
 }
 
 /** Persist only after a completed gesture/action. Writes are serialized so a rapid
