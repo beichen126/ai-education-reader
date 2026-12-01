@@ -315,7 +315,7 @@ export function PdfPanel({
                     {visiblePages.map(p => (
                       <div className={css.pageItem} key={p.pageNumber} data-testid="pdf-page">
                         <span className={css.pageLabel}>{tx('第 ' + p.pageNumber + ' 页', 'Page ' + p.pageNumber)}</span>
-                        <PdfPageOcrButton documentId={documentId} page={p.pageNumber} render={async () => p.blob} />
+                        <PdfPageOcrButton documentId={documentId} page={p.pageNumber} render={async () => p.blob} onAddedToDraft={onClose} />
                         <img className={[css.pageImg, mediaClass].filter(Boolean).join(' ')} src={p.previewUrl} alt={tx('第 ' + p.pageNumber + ' 页', 'Page ' + p.pageNumber)} width={p.width} height={p.height} />
                       </div>
                     ))}

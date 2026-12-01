@@ -56,6 +56,7 @@ try {
       await page.getByTestId('pdf-page-ocr').click()
       await page.getByRole('button', { name: 'Recognize and save page' }).click()
       await page.getByText('Old OCR text', { exact: true }).waitFor()
+      await page.getByLabel('More OCR actions').click()
       await page.getByRole('button', { name: 'Recognize again' }).click()
       await page.getByText('OCR fixture chapter ... 12', { exact: true }).waitFor()
       await page.keyboard.press('Escape')

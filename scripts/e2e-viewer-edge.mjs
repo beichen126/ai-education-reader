@@ -10,6 +10,7 @@
 // Uses REAL Microsoft Edge via playwright-core channel: 'msedge' (not in CI;
 // the Linux Pages gate keeps npm ci + typecheck + test:all + build).
 import { chromium } from 'playwright-core'
+import { installMockModel, seedAndBoot } from './e2e-fixture.mjs'
 const BASE = process.env.E2E_BASE || 'http://localhost:5299/ai-education-reader/'
 const PIN = 'scripts/sample.png'
 const PDF = 'test/fixtures/outline-sample.pdf'
@@ -25,11 +26,11 @@ async function newPage(w = 1440, h = 900, hasTouch = false) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch })
   const page = await ctx.newPage()
   page.on('pageerror', e => errors.push('pageerror: ' + e.message))
-  await page.goto(BASE, { waitUntil: 'networkidle' })
-  await page.locator('input[type="file"][accept*="image/"]').waitFor({ state: 'attached', timeout: 25000 })
+  await installMockModel(page, ['Viewer fixture'])
+  await seedAndBoot(page, { settings: { apiKey: 'sk-test' } })
   return { ctx, page }
 }
-const DIAG = '[role="dialog"][aria-modal="true"]'
+const DIAG = '[role="dialog"][aria-modal="true"]:has([data-testid="viewer-stage"])'
 const HUD = '[data-testid="viewer-zoom-hud"]'
 const hudCount = p => p.locator(HUD).count()
 const hudText = p => p.locator(HUD).textContent()
@@ -39,7 +40,7 @@ const translate = p => p.locator('[data-testid="viewer-image"]').evaluate(el => 
   const m = /translate3d\(([-\d.]+)px,\s*([-\d.]+)px/.exec(el.style.transform)
   return { tx: parseFloat(m[1]), ty: parseFloat(m[2]) }
 })
-const closeFocused = p => p.evaluate(() => document.activeElement === document.querySelector('[role="dialog"][aria-modal="true"] > button'))
+const closeFocused = p => p.evaluate(selector => document.activeElement === document.querySelector(selector + ' button[aria-label="关闭"]'), DIAG)
 const wheel = async (p, dy) => {
   const box = await p.locator('[data-testid="viewer-stage"]').boundingBox()
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2
@@ -203,7 +204,7 @@ async function drag(p, dx, dy) {
   await page.locator(DIAG).waitFor({ state: 'visible', timeout: 10000 })
   assert(await hudCount(page) === 0, 'B: gallery viewer opens with HUD hidden')
   assert((await counter(page)).trim() === '1 / 2', 'B: gallery viewer counter 1 / 2')
-  await page.getByRole('button', { name: '返回列表' }).click()
+  await page.locator(DIAG).getByRole('button', { name: '关闭', exact: true }).click()
   await page.waitForTimeout(250)
   assert(await page.locator(DIAG).count() === 0, 'B: back-to-list closes viewer')
   assert(await page.locator('button[class*="thumb"]').count() === 2, 'B: gallery list still visible')

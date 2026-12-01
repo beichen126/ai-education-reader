@@ -1147,7 +1147,7 @@ export function DocumentReader() {
         <MediaRotateButton className={css.backBtn} onRotate={rotate} />
         <button className={css.closeBtn} data-testid="reader-close" onClick={() => { flushCurrentNote(); documentUiActions.close() }}>{tx('关闭', 'Close')}</button>
         <div className={css.topActions}>
-          {doc && sessionRef.current && <PdfPageOcrButton documentId={doc.id} page={page} render={async () => (await renderOcrPage(sessionRef.current!, page)).blob} />}
+          {doc && sessionRef.current && <PdfPageOcrButton documentId={doc.id} page={page} render={async () => (await renderOcrPage(sessionRef.current!, page)).blob} onAddedToDraft={flushCurrentNote} />}
           {doc && (
             <button className={css.ctxBtn} data-testid="reader-ctx-toggle" aria-expanded={ctxMenuOpen} disabled={ctxBusy || (!!projectId && !ctxProject)} onClick={() => setCtxMenuOpen(o => !o)}>
               {ctxBusy ? tx('处理中', 'Processing') : projectId ? tx('存入项目', 'Save to project') : tx('加入提问草稿', 'Add to question draft')}
@@ -1405,7 +1405,7 @@ export function DocumentReader() {
           onScaleChange={rememberViewerScale}
           rotation={rotation}
           onRotate={rotate}
-          headerAction={doc && sessionRef.current && <PdfPageOcrButton documentId={doc.id} page={viewerPage} startOnOpen render={async () => (await renderOcrPage(sessionRef.current!, viewerPage)).blob} />}
+          headerAction={doc && sessionRef.current && <PdfPageOcrButton documentId={doc.id} page={viewerPage} startOnOpen render={async () => (await renderOcrPage(sessionRef.current!, viewerPage)).blob} onAddedToDraft={flushCurrentNote} />}
           onClose={() => { viewerOpenRef.current = false; setViewerUrl(null); setViewerPage(1); urlOwnerRef.current.revokeAll() }}
           labels={{ close: tx('关闭', 'Close'), dialog: tx('PDF 页面查看', 'PDF page viewer') }}
         />

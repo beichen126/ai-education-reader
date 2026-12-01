@@ -106,7 +106,7 @@ function GroupViewer2({ attachmentIds, index, onClose, onPrev, onNext }: { attac
       onPrev={onPrev}
       onNext={onNext}
       onClose={onClose}
-      headerAction={<AttachmentPageOcr key={id} attachmentId={id} />}
+      headerAction={<AttachmentPageOcr key={id} attachmentId={id} onAddedToDraft={onClose} />}
       labels={{ close: tx('关闭', 'Close'), prev: tx('上一页', 'Previous page'), next: tx('下一页', 'Next page'), dialog: tx('PDF 页面查看', 'PDF page viewer') }}
     />
   )

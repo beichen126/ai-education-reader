@@ -299,7 +299,7 @@ export function Gallery() {
             </div>}
           </div>
         ) : (
-          <GalleryViewer imageIds={imageIds} index={clampIndex(g.attachmentId ? imageIds.indexOf(g.attachmentId) : g.index, count)} materialAction={id => shared.has(id) ? addAction(id) : null} onOcrUpdate={updateOcrAvailability} />
+          <GalleryViewer imageIds={imageIds} index={clampIndex(g.attachmentId ? imageIds.indexOf(g.attachmentId) : g.index, count)} materialAction={id => shared.has(id) ? addAction(id) : null} onOcrUpdate={updateOcrAvailability} onClose={g.fromChat ? galleryActions.close : galleryActions.showList} />
         )}
       {confirm && <Modal open rootClassName={css.projectModal} title={confirm === 'delete' ? tx('从项目删除资料', 'Remove project materials') : tx('识别所选图片', 'Recognize selected images')} closeLabel={tx('取消', 'Cancel')} onClose={() => setConfirm(undefined)} footer={<>
         <Button variant="outline" onClick={() => setConfirm(undefined)}>{tx('取消', 'Cancel')}</Button>
@@ -331,7 +331,7 @@ function Thumb({ id, index, showIndex = true, selection, mediaClass }: { id: str
     </button>
   )
 }
-function GalleryViewer({ imageIds, index, materialAction, onOcrUpdate }: { imageIds: string[]; index: number; materialAction: (id: string) => React.ReactNode; onOcrUpdate: (id: string, available: boolean) => void }) {
+function GalleryViewer({ imageIds, index, materialAction, onOcrUpdate, onClose }: { imageIds: string[]; index: number; materialAction: (id: string) => React.ReactNode; onOcrUpdate: (id: string, available: boolean) => void; onClose: () => void }) {
   const id = imageIds[index]
   const { url } = useAttachmentPreview(id)
   const count = imageIds.length
@@ -344,10 +344,9 @@ function GalleryViewer({ imageIds, index, materialAction, onOcrUpdate }: { image
       count={count}
       onPrev={() => galleryActions.goto(clampIndex(index - 1, count))}
       onNext={() => galleryActions.goto(clampIndex(index + 1, count))}
-      onBackToList={galleryActions.showList}
-      onClose={galleryActions.close}
+      onClose={onClose}
       headerAction={<>{materialAction(id)}<AttachmentPageOcr key={id} attachmentId={id} onUpdate={result => onOcrUpdate(id, !!result)} /></>}
-      labels={{ close: tx('关闭', 'Close'), prev: tx('上一张', 'Previous'), next: tx('下一张', 'Next'), backToList: tx('返回列表', 'Back to list'), dialog: tx('图片大图查看', 'Image viewer') }}
+      labels={{ close: tx('关闭', 'Close'), prev: tx('上一张', 'Previous'), next: tx('下一张', 'Next'), dialog: tx('图片大图查看', 'Image viewer') }}
     />
   )
 }

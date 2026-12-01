@@ -25,18 +25,17 @@ export interface ZoomableImageDialogProps {
   count?: number
   onPrev?: () => void
   onNext?: () => void
-  onBackToList?: () => void
   onClose: () => void
   headerAction?: ReactNode
-  labels: { close: string; prev?: string; next?: string; backToList?: string; dialog: string }
+  labels: { close: string; prev?: string; next?: string; dialog: string }
 }
 
 type Nd = { x: number; y: number }
 
 export function ZoomableImageDialog(props: ZoomableImageDialogProps) {
   const { inverted, mediaClass } = useMediaInversion()
-  const { src, alt = '', resetKey, index, count, onPrev, onNext, onBackToList, onClose, headerAction, labels } = props
-  useBackTarget(true, onBackToList || onClose)
+  const { src, alt = '', resetKey, index, count, onPrev, onNext, onClose, headerAction, labels } = props
+  useBackTarget(true, onClose)
   const stageRef = useRef<HTMLDivElement | null>(null)
   // Two separate refs: openerRef remembers the element that opened the viewer
   // (thumbnail / draft image / PDF page); closeRef targets the close button.
@@ -259,13 +258,12 @@ export function ZoomableImageDialog(props: ZoomableImageDialogProps) {
       {zoomHudVisible && (
         <div className={css.zoomHud} data-testid="viewer-zoom-hud" aria-hidden="true">{percent}%</div>
       )}
-      {(hasNav || onBackToList) && (
+      {hasNav && (
         <div className={css.topbar}>
           <div className={css.navBar} onPointerDown={e => e.stopPropagation()}>
             {hasNav && onPrev && <button type="button" className={css.ctrl} data-testid="viewer-prev" disabled={index! <= 0} onClick={onPrev}>{labels.prev || localeText('上一张', 'Previous')}</button>}
             {hasNav && <span className={css.counter}>{index! + 1} / {count}</span>}
             {hasNav && onNext && <button type="button" className={css.ctrl} data-testid="viewer-next" disabled={index! >= count! - 1} onClick={onNext}>{labels.next || localeText('下一张', 'Next')}</button>}
-            {onBackToList && <button type="button" className={css.ctrl} onClick={onBackToList}>{labels.backToList || localeText('返回列表', 'Back to list')}</button>}
           </div>
         </div>
       )}

@@ -133,7 +133,7 @@ export function clearDraftMemory(id: string): void {
 }
 
 /** Test/utility hook: flush a conversation's pending debounced text persist now. */
-export async function flushDraft(id: string): Promise<void> { cancelTextTimer(id); await persistDraft(id) }
+export async function flushDraft(id: string, strict = false): Promise<void> { cancelTextTimer(id); await persistDraft(id, strict) }
 /** Best-effort flush of every pending text draft (used on pagehide / visibilitychange). */
 export async function flushAllDrafts(strict = false): Promise<void> {
   const ids = [...textTimers.keys()]
