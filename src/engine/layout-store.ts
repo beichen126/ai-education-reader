@@ -54,10 +54,11 @@ let persistQueue: Promise<unknown> = Promise.resolve()
 
 /** Load sidebar geometry and navigation before displaying the app. */
 export async function initLayout(): Promise<void> {
-  const [preferences, navigation] = await Promise.all([
-    getSetting(LAYOUT_PREFERENCES_KEY).catch(() => undefined),
-    getSetting(PROJECT_NAVIGATION_KEY).catch(() => undefined),
-  ])
+  const preferences = await getSetting(LAYOUT_PREFERENCES_KEY).catch(() => undefined)
+  let navigation
+  try { navigation = JSON.parse(localStorage.getItem(PROJECT_NAVIGATION_KEY) ?? 'null') }
+  catch { /* Storage may be unavailable or contain an older value. */ }
+  navigation ??= await getSetting(PROJECT_NAVIGATION_KEY).catch(() => undefined)
   layoutStore.actions.hydrateSidebar(preferences)
   if (navigation?.view === 'project' && typeof navigation.projectId === 'string' && navigation.projectId) {
     layoutStore.actions.setProjectNavigation({ view: 'project', projectId: navigation.projectId })
@@ -67,8 +68,12 @@ export async function initLayout(): Promise<void> {
 }
 
 export async function navigateProjects(navigation: ProjectNavigation): Promise<void> {
+  // Persist the click synchronously so closing or reloading immediately still restores the view.
+  let fallback: Promise<void> | undefined
+  try { localStorage.setItem(PROJECT_NAVIGATION_KEY, JSON.stringify(navigation)) }
+  catch { fallback = setSetting(PROJECT_NAVIGATION_KEY, navigation) }
   layoutStore.actions.setProjectNavigation(navigation)
-  await setSetting(PROJECT_NAVIGATION_KEY, navigation)
+  await fallback
 }
 
 /** Persist only after a completed gesture/action. Writes are serialized so a rapid
