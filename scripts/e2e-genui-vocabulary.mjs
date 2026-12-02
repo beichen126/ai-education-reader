@@ -14,9 +14,13 @@ try {
  })
  let chatCalls=0
  await page.route('**/chat/completions',route=>{chatCalls++;return route.abort()})
- const spec={schema:'reader-vocabulary',title:'单词学习',items:[{type:'vocabulary',word:'analytics',phonetic:'/ˌænəˈlɪtɪks/',meaning:'n. 数据分析；分析学',example:'We use analytics to understand learning progress.'}]}
+ const germanIpa='/t͡saɪ̯t/'
+ const spec={schema:'reader-vocabulary',title:'单词学习',items:[
+  {type:'vocabulary',word:'analytics',phonetic:'/ˌænəˈlɪtɪks/',meaning:'n. 数据分析；分析学',example:'We use analytics to understand learning progress.'},
+  {type:'vocabulary',word:'Zeit',phonetic:germanIpa,meaning:'时间，比较 Pferd /p͡feːɐ̯t/',example:'Das Pferd läuft schnell.',lang:'de-DE'},
+ ]}
  await seedAndBoot(page,{convs:[{id:'word-chat',title:'Word cards',createdAt:1,updatedAt:1,messages:[msg('word-answer','assistant','```dsh-ui\n'+JSON.stringify(spec)+'\n```')]}],settings:{lastConversationId:'word-chat',appearance:'dark',speechVoice:'tide',englishSpeechRate:0.75,speechRepeatCount:2,apiBaseUrl:'https://other.example/v1',apiKey:'other-key',model:'text-only-model',apiProfiles:JSON.stringify([{id:'ds',name:'DeepSeek',config:{apiBaseUrl:'https://api.deepseek.com',apiKey:'ds-word-test',model:'deepseek-flash',visionCapability:'auto'}}])}})
- const card=page.locator('[data-testid="genui-word-card"]')
+ const card=page.getByTestId('genui-word-card').filter({hasText:'analytics'})
  await card.getByText('analytics',{exact:true}).waitFor()
  await card.getByText('/ˌænəˈlɪtɪks/',{exact:true}).waitFor()
  assert.equal(tts.length,0,'no autoplay')
@@ -57,6 +61,25 @@ try {
  await card.getByRole('button',{name:'停止单词朗读',exact:true}).click()
  await page.screenshot({path:'tmp/vocabulary-desktop.png'})
  await page.setViewportSize({width:390,height:844})
+ const german=page.getByTestId('genui-word-card').filter({hasText:'Zeit'})
+ const phonetic=german.getByText(germanIpa,{exact:true})
+ await phonetic.waitFor()
+ await page.getByText('查看 UI 源码',{exact:true}).click()
+ const source=page.locator('details[open] pre').filter({hasText:germanIpa})
+ await source.waitFor()
+ const browserSession=await page.context().newCDPSession(page)
+ await browserSession.send('DOM.enable')
+ await browserSession.send('CSS.enable')
+ const {root}=await browserSession.send('DOM.getDocument')
+ for(const [locator,family,key] of [[phonetic,'Reader Phonetic','phonetic'],[source,'Reader Phonetic Mono','source']]){
+  await locator.evaluate(async (element,{family,key})=>{
+   await document.fonts.load(`16px "${family}"`,'p͡feːɐ̯t t͡saɪ̯t')
+   element.setAttribute('data-font-check',key)
+  },{family,key})
+  const {nodeId}=await browserSession.send('DOM.querySelector',{nodeId:root.nodeId,selector:`[data-font-check="${key}"]`})
+  const {fonts}=await browserSession.send('CSS.getPlatformFontsForNode',{nodeId})
+  assert.ok(fonts.some(font=>font.familyName===family && font.isCustomFont && font.glyphCount>0),JSON.stringify(fonts))
+ }
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
  await page.screenshot({path:'tmp/vocabulary-mobile.png'})
  assert.equal(chatCalls,0,'word controls do not send chat messages')

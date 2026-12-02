@@ -1,1 +1,21 @@
 .list{display:flex;flex-direction:column;gap:8px;margin:10px 0;min-width:0}.list h3{margin:0;font-size:16px}.card{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l2);border-radius:12px;padding:10px 14px;color:var(--dsw-alias-label-primary);min-width:0}.top{display:flex;align-items:center;justify-content:space-between;gap:10px}.word{font-size:18px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}.play{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer}.play:hover,.play[aria-pressed=true]{background:var(--dsw-alias-interactive-bg-hover)}.play:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:2px}.play[aria-busy=true]{opacity:.6}.phonetic{font-size:13px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;margin:2px 0 4px}.meaning{font-size:14px;white-space:pre-wrap;line-height:1.5;overflow-wrap:anywhere}.example{margin-top:4px;font-size:13px;line-height:1.5;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere}.notice{margin:6px 0 0;font-size:12px}.source{font-size:12px}.source pre{max-height:200px;overflow:auto;white-space:pre-wrap}@media(pointer:coarse){.play{width:40px;height:40px}}
+@font-face {
+  font-family: 'Reader Phonetic';
+  src: url('/fonts/ReaderPhonetic.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Reader Phonetic Mono';
+  src: url('/fonts/ReaderPhoneticMono.woff2') format('woff2');
+  font-display: swap;
+}
+
+.card .phonetic,
+.card .meaning {
+  font-family: 'Reader Phonetic', system-ui, sans-serif;
+}
+
+.list .source pre {
+  font-family: 'Reader Phonetic Mono', var(--ds-font-family-code, monospace);
+}
