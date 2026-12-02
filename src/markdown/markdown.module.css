@@ -13,11 +13,12 @@
 .markdown pre { margin: 10px 0; padding: 12px; border-radius: 10px; background: var(--dsw-alias-markdown-code-block, var(--dsw-alias-bg-layer-1)); overflow-x: auto; font-family: var(--ds-font-family-code, monospace); font-size: 13px; }
 .markdown pre code { background: none; }
 .markdown :not(pre) > code { background: var(--dsw-alias-markdown-inline-code, var(--dsw-alias-bg-layer-1)); border-radius: 6px; padding: 1px 5px; font-family: var(--ds-font-family-code, monospace); font-size: 0.9em; }
-.tableScroll { max-width: 100%; overflow-x: auto; margin: 10px 0; }
-.tableScroll table { border-collapse: collapse; width: max-content; max-width: 100%; }
+.tableBlock { position: relative; max-width: 100%; margin: 10px 0; }
+.tableScroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.tableScroll table { border-collapse: collapse; width: max-content; }
+.tableCell { max-inline-size: clamp(11rem, 48vw, 25rem); }
 .tableScroll th, .tableScroll td { padding: 8px 12px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
 .tableScroll th { font-weight: 600; border-bottom: 1px solid var(--dsw-alias-border-l3); }
-.tableScroll { position: relative; }
 .studyTableHighlighted,
 .studyTableHighlighted table,
 .studyCellHighlighted { background: var(--dsw-specific-study-highlight, #cbdcff); }

@@ -6,8 +6,16 @@ import { gfm } from 'micromark-extension-gfm'
 import { currencyAwareMath } from './currency-aware-math'
 import { mathCompatibility } from './mathCompatibility'
 import { cjkFriendlyStrong } from './cjkFriendlyStrong'
-import type { Root } from 'mdast'
+import type { PhrasingContent, Root } from 'mdast'
 import { protectMathTablePipes } from './math-table-pipes'
+
+function normalizeTableBreaks(children: PhrasingContent[]) {
+  children.forEach((node, index) => {
+    if (node.type === 'html' && /^<br\s*\/?>$/i.test(node.value)) {
+      children[index] = { type: 'break', position: node.position }
+    } else if ('children' in node) normalizeTableBreaks(node.children)
+  })
+}
 /** Parse GFM markdown + TeX math into an mdast Root (nodes carry source position offsets).
  *  Supports `$...
  / `$...$` (native) and `\(...\)` / `\[...\]` (via DSH mathCompatibility). */
@@ -36,6 +44,7 @@ export function parseMarkdown(content: string): Root {
     if (node.type === 'inlineMath' && content.slice(node.position?.start?.offset, (node.position?.start?.offset ?? 0) + 2) === '\\[') {
       node.data = { ...node.data, displayMath: true }
     }
+    if (node.type === 'tableCell') normalizeTableBreaks(node.children)
     node.children?.forEach(markDisplayFallback)
   }
   markDisplayFallback(root)

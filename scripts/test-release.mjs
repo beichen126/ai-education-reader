@@ -45,6 +45,7 @@ const CORE_E2E = [
   'e2e-webview-pdf-compat',
   'e2e-reading-position',
   'e2e-list-display-math',
+  'e2e-markdown-table',
   'e2e-cross-turn-copy',
   'e2e-settings-tabs',
   'e2e-v300',

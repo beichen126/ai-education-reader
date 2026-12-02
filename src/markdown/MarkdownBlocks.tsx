@@ -118,7 +118,16 @@ function blockEl(node: any, ctx: RenderCtx, onTableAction?: (tableId: string) =>
     const rows: any[] = node.children || []
     const whole = !!annotations && annotations.some((a: any) => a.target && a.target.type === 'table' && a.target.tableId === tid)
     const coveredRect = (r: number, c: number) => { if (!annotations) return false; return annotations.some((a: any) => a.target && a.target.type === 'table-cells' && a.target.tableId === tid && r >= a.target.bounds.rowStart && r <= a.target.bounds.rowEnd && c >= a.target.bounds.columnStart && c <= a.target.bounds.columnEnd) }
-    return (<div className={css.tableScroll + (whole ? ' ' + css.studyTableHighlighted : '')} data-table-id={tid} data-block-id={bid} data-block-type='table'>{onTableAction && <button className={css.tableAction} data-table-action={tid} onClick={(e) => { e.stopPropagation(); onTableAction(tid) }}>⋯</button>}<table {...sourceAttrs(node, 'container')}><tbody>{rows.map((row: any, r: number) => (<tr key={r}>{row.children.map((cell: any, c: number) => { const ccur: Cur = { v: 0 }; const hit = whole || coveredRect(r, c); return <td key={c} data-row={r} data-col={c} className={hit ? css.studyCellHighlighted : undefined}>{inlineList(cell.children, ccur, ctx)}</td> })}</tr>))}</tbody></table></div>)
+    return <div className={css.tableBlock + (whole ? ' ' + css.studyTableHighlighted : '')} data-table-id={tid} data-block-id={bid} data-block-type="table">
+      {onTableAction && <button className={css.tableAction} data-table-action={tid} onClick={event => { event.stopPropagation(); onTableAction(tid) }}>⋯</button>}
+      <div className={css.tableScroll}>
+        <table {...sourceAttrs(node, 'container')}><tbody>{rows.map((row: any, r: number) => <tr key={r}>
+          {row.children.map((cell: any, c: number) => <td key={c} data-row={r} data-col={c} className={whole || coveredRect(r, c) ? css.studyCellHighlighted : undefined}>
+            <div className={css.tableCell}>{inlineList(cell.children, { v: 0 }, ctx)}</div>
+          </td>)}
+        </tr>)}</tbody></table>
+      </div>
+    </div>
   }
   if (t === 'math') {
     const mathId = mathIdOf(messageId, 'block', startOf(node), endOf(node))
