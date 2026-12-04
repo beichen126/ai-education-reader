@@ -42,4 +42,17 @@ for(const policy of ['flattened','interleaved'] as const) {
 }
 const structured = await projectLogicalPromptContext({...context,domain:'artifact'},'flattened',undefined,{genUi:true})
 assert.equal(structured[0].content,'Question')
+const customMode = '请原样保留 dsh-ui 这个示例名称。'
+const customContext = {
+ ...context,
+ segments: [{afterMessageId:null,messageIds:['u'],snapshot:{name:'Custom',content:customMode}}],
+}
+for (const policy of ['flattened','interleaved'] as const) {
+ const withoutGenUi = await projectLogicalPromptContext(customContext,policy)
+ assert.match(String(withoutGenUi[0].content),/dsh-ui/)
+ for (const genUiPrompt of [GENUI_PROMPT, '简化版']) {
+   const projected = await projectLogicalPromptContext(customContext,policy,undefined,{genUi:true,genUiPrompt})
+   assert.deepEqual(projected[0],withoutGenUi[0])
+ }
+}
 console.log('GenUI prompt projection: empty default, timeline JSON, immutability, images and protocol isolation passed')

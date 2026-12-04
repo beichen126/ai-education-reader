@@ -96,11 +96,6 @@ export async function projectLogicalPromptContext(
   toDataUrl: PromptImageResolver = safeImageResolver(),
   options: { genUi?: boolean; genUiPrompt?: string; webImagePrompt?: string | null } = {},
 ): Promise<ApiChatMessage[]> {
-  if (context.domain === 'conversation' && options.genUi) {
-    context = {...context, segments: context.segments.map(segment => ({
-      ...segment, snapshot: {...segment.snapshot, content: segment.snapshot.content.replace(/\bdsh-ui\b/gi, 'genui')}
-    }))}
-  }
   const history = await historyMessages(context.messages, toDataUrl)
 
   if (context.domain === 'conversation') {
