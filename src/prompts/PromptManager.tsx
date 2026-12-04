@@ -4,7 +4,7 @@ import type { ArtifactKind } from '../artifacts/artifact-types'
 import { uiActions, useUi } from '../engine/ui-store'
 import { useBackTarget } from '../engine/back-navigation'
 import { getPromptPreferences, setActiveProtocolOverride, setDefaultConversationModeId, setGenUiGenerationPreset, setPromptSortPreference } from './prompt-preferences'
-import { isGenUiGenerationPreset, SIMPLE_GENUI_PROMPT, type GenUiGenerationPreset } from '../genui/generation-presets'
+import { DEFAULT_GENUI_GENERATION_PRESET, isGenUiGenerationPreset, REDUCED_GENUI_PROMPTS, type GenUiGenerationPreset } from '../genui/generation-presets'
 import {
   copyPromptDefinition,
   deletePromptDefinition,
@@ -631,9 +631,9 @@ function PromptEditor(props: {
   const usage = preferences ? usageText(definition, preferences) : tx('正在读取使用情况…', 'Loading usage…')
   const activeProtocol = definition.kind === 'protocol' && preferences?.activeProtocolOverrideByDomain[definition.domain] === definition.id
   const isBuiltinGenUi = definition.id === BUILTIN_PROMPT_IDS.protocolGenUi
-  const genUiPreset = preferences?.genUiGenerationPreset ?? 'full'
+  const genUiPreset = preferences?.genUiGenerationPreset ?? DEFAULT_GENUI_GENERATION_PRESET
   const displayedPrompt = isBuiltinGenUi && genUiPreset !== 'full'
-    ? (genUiPreset === 'simple' ? SIMPLE_GENUI_PROMPT : '')
+    ? REDUCED_GENUI_PROMPTS[genUiPreset]
     : contentOf(definition)
   const quickPromptError = definition.kind === 'quick-follow-up' && definition.userPrompt.trim().length === 0 ? tx('快捷追问内容不能为空。', 'Quick follow-up content cannot be empty.') : undefined
 
@@ -655,9 +655,9 @@ function PromptEditor(props: {
             <option value="blank">{tx('空白', 'Blank')}</option>
           </select>
           <small>{genUiPreset === 'simple'
-            ? tx('保留卡片排版、文字、步骤、折叠和词汇卡。', 'Keeps card layouts, text, steps, accordions and vocabulary cards.')
+            ? tx('仅保留函数曲线和词汇卡。', 'Function plots and vocabulary cards only.')
             : genUiPreset === 'blank'
-              ? tx('新对话请求不附加 GenUI 生成提示词。', 'New chat requests omit the GenUI generation prompt.')
+              ? tx('仅保留词汇卡。', 'Vocabulary cards only.')
               : tx('启用完整组件目录，可使用已启用的实验协议。', 'Uses the full catalog or the active experimental protocol.')}</small>
         </label>}
         <label className={css.editorField}><span>{tx('名称', 'Name')}</span><input data-testid="prompt-editor-name" value={definition.name} disabled={readonly || canonicalDefault || busy} onChange={(event) => change({ name: event.target.value })} /></label>
@@ -682,7 +682,9 @@ function PromptEditor(props: {
               <div><dt>validator</dt><dd>{definition.validator?.name || tx('未声明', 'Not declared')}</dd></div>
               <div><dt>{tx('validator 说明', 'Validator details')}</dt><dd>{definition.validator?.description || tx('由对应 domain 的内置校验器负责。', 'Handled by the built-in validator for this domain.')}</dd></div>
             </dl>
-            {!(isBuiltinGenUi && genUiPreset === 'blank') && <div className={css.protocolContract}><span>output contract</span><strong>{definition.outputContract || tx('未声明', 'Not declared')}</strong></div>}
+            <div className={css.protocolContract}><span>output contract</span><strong>{isBuiltinGenUi && genUiPreset !== 'full'
+              ? (genUiPreset === 'simple' ? 'genui · plot / vocabulary' : 'genui · vocabulary')
+              : definition.outputContract || tx('未声明', 'Not declared')}</strong></div>
             <div className={css.protocolNote}>{tx('下方显示所选协议的提示词正文。校验器信息为只读。', 'The selected protocol prompt appears below. Validator metadata is read-only.')}</div>
           </section>
         </>}

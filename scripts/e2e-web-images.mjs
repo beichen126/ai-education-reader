@@ -59,6 +59,9 @@ try {
  assert.equal(await page.locator('.reader-web-images-pair').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length),1)
  await page.screenshot({path:'tmp/web-images-mobile.png'})
  await page.setViewportSize({width:1280,height:900})
+ await page.getByRole('button',{name:'切换 GenUI',exact:true}).click()
+ await page.getByRole('menuitemradio',{name:'完整',exact:true}).click()
+ await page.getByTestId('active-genui-preset').getByText('完整',{exact:true}).waitFor()
  let captured
  await page.route('**/chat/completions',async route=>{captured=route.request().postDataJSON();await route.fulfill({json:{choices:[{message:{content:fence('genui',{items:[{type:'card',title:'新请求图片',items:[{type:'image',query:'neuron diagram'}]}]})},finish_reason:'stop'}]}})})
  await page.getByRole('textbox',{name:'输入消息',exact:true}).fill('现在请直接在卡片里搜索一张神经元图片')

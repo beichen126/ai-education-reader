@@ -1,7 +1,7 @@
 import { buildOcrAwareContext } from './ocr-context'
 import {resolveCurrentProtocol} from '../prompts/prompt-resolution'
 import {getPromptPreferences} from '../prompts/prompt-preferences'
-import {SIMPLE_GENUI_PROMPT} from '../genui/generation-presets'
+import {DEFAULT_GENUI_GENERATION_PRESET, REDUCED_GENUI_PROMPTS} from '../genui/generation-presets'
 import {appendGenUiGuidance} from '../prompts/prompt-compile-strategies'
 import { nativeConversationOptions, citationFooter } from '../api/deepseek-native'
 import { validateDocumentContext } from '../api/deepseek-documents'
@@ -105,20 +105,19 @@ export async function runThreadReply(thread: ReplyThread, settings: Settings, co
     // Provider limits differ. Never apply DeepSeek counts or an arbitrary raw
     // image-byte budget to OpenAI / compatible endpoints. Surface actual errors.
     const firecrawlEnabled = hasFirecrawlWebSearch(settings)
-    const { genUiGenerationPreset = 'full' } = await getPromptPreferences()
+    const { genUiGenerationPreset = DEFAULT_GENUI_GENERATION_PRESET } = await getPromptPreferences()
     const fullGenUi = genUiGenerationPreset === 'full'
-    const genUiEnabled = genUiGenerationPreset !== 'blank'
     const [genUi, imageProtocol, researchProtocol] = await Promise.all([
       fullGenUi ? resolveCurrentProtocol('genui') : null,
       fullGenUi && firecrawlEnabled ? resolveCurrentProtocol('web-image') : null,
       firecrawlEnabled ? resolveCurrentProtocol('web-research') : null,
     ])
-    const genUiPrompt = genUi?.content ?? SIMPLE_GENUI_PROMPT
+    const genUiPrompt = fullGenUi ? genUi?.content : REDUCED_GENUI_PROMPTS[genUiGenerationPreset]
     const webImagePrompt = imageProtocol?.content ?? null
     const reqMessages = acceptedSendContext
-      ? await projectLogicalPromptContext(acceptedSendContext.logical, acceptedSendContext.compilePolicy.systemMessagePolicy, toDataUrl, { genUi: genUiEnabled, genUiPrompt, webImagePrompt })
+      ? await projectLogicalPromptContext(acceptedSendContext.logical, acceptedSendContext.compilePolicy.systemMessagePolicy, toDataUrl, { genUi: true, genUiPrompt, webImagePrompt })
       : await buildApiMessages(contextMessages, toDataUrl)
-    if (!acceptedSendContext && genUiEnabled) appendGenUiGuidance(reqMessages, genUiPrompt, webImagePrompt)
+    if (!acceptedSendContext) appendGenUiGuidance(reqMessages, genUiPrompt, webImagePrompt)
     const encodedImages = countImageParts(reqMessages)
     if (encodedImages !== expectedImages) {
       const failure: SendFailure = { kind: 'failed', code: 'attachment-encode-failed', message: '图片准备失败：已选择 ' + expectedImages + ' 张，实际仅准备成功 ' + encodedImages + ' 张。请检查附件后重试。' }

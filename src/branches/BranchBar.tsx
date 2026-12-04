@@ -5,7 +5,7 @@ import { resolveBranchLineage, descendantBranchIds } from './branch-path'
 import type { ConversationBranch } from './branch-types'
 import { branchThreadKey, useHasDraft } from '../engine/draft-store'
 import { getPromptPreferences, setGenUiGenerationPreset } from '../prompts/prompt-preferences'
-import type { GenUiGenerationPreset } from '../genui/generation-presets'
+import { DEFAULT_GENUI_GENERATION_PRESET, type GenUiGenerationPreset } from '../genui/generation-presets'
 import { capturePromptSnapshot } from '../prompts/prompt-resolution'
 import { listConversationModeDefinitions, promptSnapshotNeedsApply, samePromptSnapshot, switchConversationMode } from '../prompts/prompt-mode-service'
 import { PROMPT_CATALOG_CHANGED_EVENT } from '../prompts/prompt-service'
@@ -68,7 +68,7 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
       if (cancelled) return
       setModes(definitions)
       setDefaultModeId(preferences.defaultConversationModeId)
-      setGenUiPreset(preferences.genUiGenerationPreset ?? 'full')
+      setGenUiPreset(preferences.genUiGenerationPreset ?? DEFAULT_GENUI_GENERATION_PRESET)
       setModeError(null)
     }).catch(() => { if (!cancelled) setModeError(tx('无法加载会话模式。', 'Unable to load chat modes.')) })
     return () => { cancelled = true }
@@ -186,7 +186,7 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
     closeMenu('genui', false)
     try {
       const preferences = await setGenUiGenerationPreset(value)
-      setGenUiPreset(preferences.genUiGenerationPreset ?? 'full')
+      setGenUiPreset(preferences.genUiGenerationPreset ?? DEFAULT_GENUI_GENERATION_PRESET)
     } catch (error) {
       setGenUiError(localizedErrorText(error, 'Unable to save the GenUI setting.'))
     } finally {
