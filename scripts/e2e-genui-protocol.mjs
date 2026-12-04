@@ -35,5 +35,35 @@ try {
  await page.waitForFunction(()=>document.querySelector('[data-testid="composer-send-stop"]')?.getAttribute('aria-busy')==='false')
  assert.equal(requests.length,1)
  assert.ok(JSON.stringify(requests[0].messages).includes('GENUI_CUSTOM_MARKER'))
- console.log('PASS prompt layout on desktop/mobile and editable GenUI protocol reaches actual chat request')
+
+ const choosePreset = async (value, expected) => {
+  await openPromptManager(page)
+  await page.getByTestId('prompt-category-protocol').click()
+  await page.locator('[data-id="builtin-protocol-genui"]').click()
+  const preset = page.getByTestId('genui-generation-preset')
+  assert.equal(await preset.inputValue(),expected)
+  await preset.selectOption(value)
+  await page.getByText('已保存，从下一次对话请求生效。',{exact:true}).waitFor()
+ }
+ const send = async (text,count) => {
+  await closePromptManager(page)
+  await page.getByRole('textbox',{name:'输入消息',exact:true}).fill(text)
+  await page.getByTestId('composer-send-stop').click()
+  await page.waitForFunction(()=>document.querySelector('[data-testid="composer-send-stop"]')?.getAttribute('aria-busy')==='false')
+  assert.equal(requests.length,count)
+  return requests.at(-1).messages.findLast(message=>message.role==='user').content
+ }
+ await choosePreset('simple','full')
+ const preview = await page.getByTestId('prompt-editor-content').inputValue()
+ assert.match(preview,/词汇卡.*vocabulary/)
+ assert.doesNotMatch(preview,/echart|slider|choices|scene3d|image-group/)
+ assert.ok((await send('简化版测试',2)).endsWith(preview))
+
+ await choosePreset('blank','simple')
+ assert.equal(await page.getByTestId('prompt-editor-content').inputValue(),'')
+ assert.equal(await send('空白版测试',3),'空白版测试')
+
+ await choosePreset('full','blank')
+ assert.match(await send('恢复完整版测试',4),/GENUI_CUSTOM_MARKER/)
+ console.log('PASS GenUI protocol layout, persisted presets, actual request contents and restoration of the custom protocol')
 } finally {await browser.close()}

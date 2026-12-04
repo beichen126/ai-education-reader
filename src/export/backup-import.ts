@@ -27,6 +27,7 @@ import { STUDY_CARD_PREFERENCES_KEY } from '../study-cards/learning-ui-store'
 import { LAYOUT_PREFERENCES_KEY, normalizeLayoutPreferences } from '../engine/layout-store'
 import { isDocumentSortKey, saveSortPreference } from '../documents/document-sort'
 import { clearReadingPositions } from '../engine/reading-position'
+import { isGenUiGenerationPreset } from '../genui/generation-presets'
 
 export class BackupError extends Error { constructor(message: string) { super(message); this.name = 'BackupError' } }
 
@@ -230,6 +231,7 @@ function validateV6PromptData(input: BackupV6): void {
   if (new Set(preferences.hiddenBuiltinPromptIds).size !== preferences.hiddenBuiltinPromptIds.length) throw new BackupError('promptPreferences.hiddenBuiltinPromptIds 重复')
   for (const id of preferences.hiddenBuiltinPromptIds) if (!getBuiltinPrompt(id)) throw new BackupError('promptPreferences.hiddenBuiltinPromptIds 只能包含 built-in prompt ID')
   if (preferences.sortPreference !== undefined && preferences.sortPreference !== 'updatedAt-desc' && preferences.sortPreference !== 'name-asc') throw new BackupError('promptPreferences.sortPreference 非法')
+  if (preferences.genUiGenerationPreset !== undefined && !isGenUiGenerationPreset(preferences.genUiGenerationPreset)) throw new BackupError('promptPreferences.genUiGenerationPreset 非法')
   if (!isObj(preferences.activeProtocolOverrideByDomain)) throw new BackupError('promptPreferences.activeProtocolOverrideByDomain 非法')
   for (const [domain, id] of Object.entries(preferences.activeProtocolOverrideByDomain)) {
     if (!isNonEmptyStr(domain) || !isNonEmptyStr(id)) throw new BackupError('promptPreferences.activeProtocolOverrideByDomain 内容非法')

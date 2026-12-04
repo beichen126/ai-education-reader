@@ -31,7 +31,7 @@ const protocol: PromptDefinition = {
 }
 const preferences: PromptUserPreferences = {
   version: 1, defaultConversationModeId: mode.id, hiddenBuiltinPromptIds: ['builtin-conversation-socratic'],
-  activeProtocolOverrideByDomain: { 'ai-toc-structure': protocol.id }, sortPreference: 'name-asc',
+  activeProtocolOverrideByDomain: { 'ai-toc-structure': protocol.id }, sortPreference: 'name-asc', genUiGenerationPreset: 'blank',
 }
 const rootSnapshot: PromptSnapshot = {
   profileId: 'deleted-profile', kind: 'conversation-mode', name: '已删除的模式', content: '历史内容仍完整', source: 'custom', revision: 3, capturedAt: 3,
@@ -140,12 +140,13 @@ await idbClearAll()
 await saveConversation(full.conversations[0])
 await savePromptRecord(mode)
 await savePromptRecord(protocol)
-await savePromptPreferences(preferences)
+await savePromptPreferences({ ...preferences, genUiGenerationPreset: 'simple' })
 await setSetting('apiKey', 'must-not-export')
 const built = await buildBackup()
 assert(built.version === 7 && built.prompts.length === 2 && built.promptPreferences.sortPreference === 'name-asc', 'new build emits V7 prompt data')
 assert(!('apiKey' in built.settings), 'V7 backup excludes API key')
 parseAndValidate(built)
+assert(built.promptPreferences.genUiGenerationPreset === 'simple', 'backup includes the selected GenUI preset')
 assert(true, 'new V6 backup passes immediate self-import validation')
 
 await idbClearAll()
@@ -154,6 +155,7 @@ const restoredPromptRows = await idbGetAll('prompts')
 const restoredPrefs = await getSetting('promptPreferences')
 assert(restoredPromptRows.length === 2 && restoredPromptRows.some((row: any) => row.id === protocol.id), 'V6 restore writes prompt definitions')
 assert(restoredPrefs?.activeProtocolOverrideByDomain?.['ai-toc-structure'] === protocol.id, 'V6 restore writes prompt preferences')
+assert(restoredPrefs?.genUiGenerationPreset === 'blank', 'restore preserves the selected GenUI preset')
 const restoredConversation = (await idbGetAll('conversations'))[0] as any
 const restoredBranch = (await idbGetAll('conversationBranches'))[0] as any
 const restoredArtifact = (await idbGetAll('artifacts'))[0] as any

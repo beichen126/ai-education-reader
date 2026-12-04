@@ -3,7 +3,8 @@ import { newStableId, type StableId } from '../engine/types'
 import type { ArtifactKind } from '../artifacts/artifact-types'
 import { uiActions, useUi } from '../engine/ui-store'
 import { useBackTarget } from '../engine/back-navigation'
-import { getPromptPreferences, setActiveProtocolOverride, setDefaultConversationModeId, setPromptSortPreference } from './prompt-preferences'
+import { getPromptPreferences, setActiveProtocolOverride, setDefaultConversationModeId, setGenUiGenerationPreset, setPromptSortPreference } from './prompt-preferences'
+import { isGenUiGenerationPreset, SIMPLE_GENUI_PROMPT, type GenUiGenerationPreset } from '../genui/generation-presets'
 import {
   copyPromptDefinition,
   deletePromptDefinition,
@@ -516,6 +517,14 @@ export function PromptManager() {
     catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
 
+  const changeGenUiPreset = async (value: GenUiGenerationPreset) => {
+    setBusy(true); setError(null); setNotice(null)
+    try {
+      setPreferences(await setGenUiGenerationPreset(value))
+      setNotice(tx('已保存，从下一次对话请求生效。', 'Saved. Applies to the next chat request.'))
+    } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
+  }
+
   return (
     <div ref={dialogRef} className={css.promptManager} data-testid="prompt-manager" data-mobile-step={mobileStep} role="dialog" aria-modal="true" aria-label={tx('提示词管理', 'Prompt manager')} tabIndex={-1}>
       <header className={css.managerHeader}>
@@ -579,6 +588,7 @@ export function PromptManager() {
               onActivateOverride={() => void activateProtocolOverride()}
               onRestoreProtocol={() => void restoreProtocolCanonical()}
               onSetDefault={() => void setDefault()}
+              onGenUiPresetChange={(value) => void changeGenUiPreset(value)}
               protocolStatus={protocolStatus}
               onCancel={() => { setDraft(null); setDirty(false); setEditorMode('edit'); if (narrow) setMobileStep('list') }}
             />
@@ -610,6 +620,7 @@ function PromptEditor(props: {
   onActivateOverride: () => void
   onRestoreProtocol: () => void
   onSetDefault: () => void
+  onGenUiPresetChange: (value: GenUiGenerationPreset) => void
   onCancel: () => void
   protocolStatus?: ProtocolActivationStatus
 }) {
@@ -618,6 +629,11 @@ function PromptEditor(props: {
   const changeContent = (value: string) => props.onChange(withContent(definition, value))
   const usage = preferences ? usageText(definition, preferences) : tx('正在读取使用情况…', 'Loading usage…')
   const activeProtocol = definition.kind === 'protocol' && preferences?.activeProtocolOverrideByDomain[definition.domain] === definition.id
+  const isBuiltinGenUi = definition.id === BUILTIN_PROMPT_IDS.protocolGenUi
+  const genUiPreset = preferences?.genUiGenerationPreset ?? 'full'
+  const displayedPrompt = isBuiltinGenUi && genUiPreset !== 'full'
+    ? (genUiPreset === 'simple' ? SIMPLE_GENUI_PROMPT : '')
+    : contentOf(definition)
   const quickPromptError = definition.kind === 'quick-follow-up' && definition.userPrompt.trim().length === 0 ? tx('快捷追问内容不能为空。', 'Quick follow-up content cannot be empty.') : undefined
 
   return (
@@ -627,6 +643,22 @@ function PromptEditor(props: {
         <span className={css.sourceBadge} data-source={definition.source}>{sourceLabel(definition.source)}</span>
       </div>
       <div className={css.editorScroll}>
+        {isBuiltinGenUi && <label className={css.editorField}>
+          <span>{tx('GenUI 生成选项', 'GenUI generation')}</span>
+          <select data-testid="genui-generation-preset" value={genUiPreset} disabled={busy || !preferences} onChange={(event) => {
+            const value = event.target.value
+            if (isGenUiGenerationPreset(value)) props.onGenUiPresetChange(value)
+          }}>
+            <option value="full">{tx('完整', 'Full')}</option>
+            <option value="simple">{tx('简化', 'Simplified')}</option>
+            <option value="blank">{tx('空白', 'Blank')}</option>
+          </select>
+          <small>{genUiPreset === 'simple'
+            ? tx('保留卡片排版、文字、步骤、折叠和词汇卡。', 'Keeps card layouts, text, steps, accordions and vocabulary cards.')
+            : genUiPreset === 'blank'
+              ? tx('新对话请求不附加 GenUI 生成提示词。', 'New chat requests omit the GenUI generation prompt.')
+              : tx('启用完整组件目录，可使用已启用的实验协议。', 'Uses the full catalog or the active experimental protocol.')}</small>
+        </label>}
         <label className={css.editorField}><span>{tx('名称', 'Name')}</span><input data-testid="prompt-editor-name" value={definition.name} disabled={readonly || canonicalDefault || busy} onChange={(event) => change({ name: event.target.value })} /></label>
         <label className={css.editorField}><span>{tx('描述', 'Description')}</span><input data-testid="prompt-editor-description" value={definition.description} disabled={readonly || canonicalDefault || busy} onChange={(event) => change({ description: event.target.value })} /></label>
         {creating && <label className={css.editorField}><span>{tx('作用范围', 'Scope')}</span><select data-testid="prompt-editor-kind" value={definition.kind} disabled={busy} onChange={(event) => props.onChange(newDefinition(event.target.value as PromptKind))}><option value="conversation-mode">{tx('会话模式', 'Chat mode')}</option><option value="artifact">{tx('学习成果', 'Study output')}</option><option value="quick-follow-up">{tx('快捷追问', 'Quick follow-up')}</option><option value="protocol" disabled>{tx('系统协议（请从 canonical 复制）', 'System protocol (copy from canonical)')}</option></select></label>}
@@ -649,11 +681,11 @@ function PromptEditor(props: {
               <div><dt>validator</dt><dd>{definition.validator?.name || tx('未声明', 'Not declared')}</dd></div>
               <div><dt>{tx('validator 说明', 'Validator details')}</dt><dd>{definition.validator?.description || tx('由对应 domain 的内置校验器负责。', 'Handled by the built-in validator for this domain.')}</dd></div>
             </dl>
-            <div className={css.protocolContract}><span>output contract</span><strong>{definition.outputContract || tx('未声明', 'Not declared')}</strong></div>
-            <div className={css.protocolNote}>{tx('完整实际 system prompt 已在下方显示。validator 仅展示元数据，不能从界面修改执行代码。', 'The full effective system prompt appears below. Validator metadata is read-only; executable code cannot be changed here.')}</div>
+            {!(isBuiltinGenUi && genUiPreset === 'blank') && <div className={css.protocolContract}><span>output contract</span><strong>{definition.outputContract || tx('未声明', 'Not declared')}</strong></div>}
+            <div className={css.protocolNote}>{tx('下方显示所选协议的提示词正文。校验器信息为只读。', 'The selected protocol prompt appears below. Validator metadata is read-only.')}</div>
           </section>
         </>}
-        <label className={css.editorField}><span>{definition.kind === 'artifact' || definition.kind === 'quick-follow-up' ? tx('模板内容', 'Template content') : definition.kind === 'protocol' ? tx('协议提示词', 'Protocol prompt') : tx('系统提示词', 'System prompt')}</span><textarea id="prompt-editor-content" data-testid="prompt-editor-content" aria-invalid={quickPromptError ? 'true' : undefined} aria-describedby={quickPromptError ? 'prompt-editor-content-error' : undefined} value={contentOf(definition)} readOnly={readonly} disabled={busy} onChange={(event) => changeContent(event.target.value)} />{quickPromptError && <span id="prompt-editor-content-error" className={css.editorError} role="alert">{quickPromptError}</span>}</label>
+        <label className={css.editorField}><span>{definition.kind === 'artifact' || definition.kind === 'quick-follow-up' ? tx('模板内容', 'Template content') : definition.kind === 'protocol' ? tx('协议提示词', 'Protocol prompt') : tx('系统提示词', 'System prompt')}</span><textarea id="prompt-editor-content" data-testid="prompt-editor-content" aria-invalid={quickPromptError ? 'true' : undefined} aria-describedby={quickPromptError ? 'prompt-editor-content-error' : undefined} value={displayedPrompt} readOnly={readonly} disabled={busy} onChange={(event) => changeContent(event.target.value)} />{quickPromptError && <span id="prompt-editor-content-error" className={css.editorError} role="alert">{quickPromptError}</span>}</label>
         {!creating && <div className={css.metaGrid}><div><span>{tx('作用范围', 'Scope')}</span><strong>{kindLabel(definition.kind)}</strong></div><div><span>{tx('版本', 'Version')}</span><strong>revision {definition.revision}</strong></div><div><span>{tx('当前使用情况', 'Current usage')}</span><strong>{usage}</strong></div></div>}
         {definition.kind === 'conversation-mode' && definition.source !== 'builtin' && !canonicalDefault && <label className={css.checkField}><input type="checkbox" checked={definition.enabled} disabled={busy} onChange={(event) => change({ enabled: event.target.checked })} /><span>{tx('启用此会话模式', 'Enable this chat mode')}</span></label>}
         {props.error && <div className={css.editorError} role="alert">{props.error}</div>}
@@ -662,7 +694,7 @@ function PromptEditor(props: {
       <div className={css.editorActions}>
         {creating ? <><button type="button" className={css.primaryAction} data-testid="prompt-save" disabled={busy} onClick={props.onSave}>{tx('创建', 'Create')}</button><button type="button" className={css.secondaryAction} disabled={busy} onClick={props.onCancel}>{tx('取消', 'Cancel')}</button></>
           : <>
-            {readonly ? <button type="button" className={css.primaryAction} data-testid="prompt-copy" disabled={busy} onClick={props.onCopy}>{tx('复制 / 另存为', 'Copy / Save as')}</button> : <button type="button" className={css.primaryAction} data-testid="prompt-save" disabled={busy} onClick={props.onSave}>{tx('保存', 'Save')}</button>}
+            {readonly ? <button type="button" className={css.primaryAction} data-testid="prompt-copy" disabled={busy} onClick={props.onCopy}>{isBuiltinGenUi && genUiPreset !== 'full' ? tx('复制完整协议', 'Copy full protocol') : tx('复制 / 另存为', 'Copy / Save as')}</button> : <button type="button" className={css.primaryAction} data-testid="prompt-save" disabled={busy} onClick={props.onSave}>{tx('保存', 'Save')}</button>}
             {definition.kind === 'conversation-mode' && !canonicalDefault && <button type="button" className={css.secondaryAction} disabled={busy || !definition.enabled || preferences?.defaultConversationModeId === definition.id} onClick={props.onSetDefault}>{preferences?.defaultConversationModeId === definition.id ? tx('当前默认', 'Current default') : tx('设为默认', 'Set as default')}</button>}
             {definition.kind === 'protocol' ? <>
               {!readonly && <button type="button" className={css.secondaryAction} data-testid="protocol-activate" disabled={busy || props.dirty || activeProtocol || !props.protocolStatus?.eligible} onClick={props.onActivateOverride}>{activeProtocol ? tx('当前实验协议', 'Active experimental protocol') : tx('启用实验协议', 'Activate experimental protocol')}</button>}

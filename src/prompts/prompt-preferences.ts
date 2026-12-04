@@ -1,5 +1,6 @@
 import { getSetting } from '../storage/storage'
 import { idbUpdateOrInsert } from '../storage/idb'
+import { isGenUiGenerationPreset, type GenUiGenerationPreset } from '../genui/generation-presets'
 import { BUILTIN_PROMPT_IDS, getBuiltinPrompt, getBuiltinProtocol } from './prompt-registry'
 import { getPromptRecord, listPromptRecords } from './prompt-store'
 import { resolveProtocolCanonicalRoot } from './protocol-lineage'
@@ -44,6 +45,7 @@ function clonePreferences(preferences: PromptUserPreferences): PromptUserPrefere
     defaultConversationModeId: preferences.defaultConversationModeId,
     hiddenBuiltinPromptIds: [...preferences.hiddenBuiltinPromptIds],
     activeProtocolOverrideByDomain: { ...preferences.activeProtocolOverrideByDomain },
+    ...(preferences.genUiGenerationPreset && { genUiGenerationPreset: preferences.genUiGenerationPreset }),
     sortPreference: preferences.sortPreference,
   }
 }
@@ -108,7 +110,10 @@ export function normalizePromptPreferences(raw: unknown): PromptPreferencesNorma
   }
 
   return {
-    preferences: { version: 1, defaultConversationModeId, hiddenBuiltinPromptIds, activeProtocolOverrideByDomain, sortPreference },
+    preferences: {
+      version: 1, defaultConversationModeId, hiddenBuiltinPromptIds, activeProtocolOverrideByDomain, sortPreference,
+      ...(isGenUiGenerationPreset(value.genUiGenerationPreset) && { genUiGenerationPreset: value.genUiGenerationPreset }),
+    },
     diagnostics,
   }
 }
@@ -201,6 +206,10 @@ export async function setDefaultConversationModeId(id: string): Promise<PromptUs
 export async function setPromptSortPreference(sortPreference: PromptSortPreference): Promise<PromptUserPreferences> {
   assertSortPreference(sortPreference)
   return updatePromptPreferencesAtomic((current) => ({ ...current, sortPreference }))
+}
+
+export function setGenUiGenerationPreset(genUiGenerationPreset: GenUiGenerationPreset): Promise<PromptUserPreferences> {
+  return updatePromptPreferencesAtomic((current) => ({ ...current, genUiGenerationPreset }))
 }
 
 export async function setBuiltinPromptHidden(id: string, hidden: boolean): Promise<PromptUserPreferences> {

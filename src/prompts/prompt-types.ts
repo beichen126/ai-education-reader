@@ -144,6 +144,7 @@ export type PromptUserPreferences = {
   defaultConversationModeId: StableId
   hiddenBuiltinPromptIds: StableId[]
   activeProtocolOverrideByDomain: Record<string, StableId>
+  genUiGenerationPreset?: import('../genui/generation-presets').GenUiGenerationPreset
   sortPreference?: PromptSortPreference
 }
 
