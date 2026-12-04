@@ -110,14 +110,14 @@
 .cardRatingStar:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; border-radius: 3px; }
 @media (max-width: 640px) {
   .bar { padding: 0.375rem 0.625rem; column-gap: 0.375rem; }
-  .bar.withAction { padding-right: 0.625rem; }
-  .headerAction { position: static; order: 3; }
-  .headerAction:empty { display: none; }
-  .bar:has(.headerAction > *) .summary { order: 2; flex: 1 0 calc(100% - 46px); }
-  .bar:has(.headerAction > *) .genUiRow { order: 1; }
+  .bar.withAction { padding-right: 48px; }
+  .bar.withAction:not(:has(.headerAction > *)) { padding-right: 0.625rem; }
   .contextRow { column-gap: 0.25rem; }
   .contextRow button[aria-haspopup="menu"] { padding-inline: 6px; }
   .contextRow { flex-wrap: wrap; }
   .contextRow .switcher { margin-left: 0; }
   .contextRow .disabledHint { flex-basis: 100%; padding-left: 5.5rem; }
+}
+@media (max-width: 380px) {
+  .bar:has(.headerAction > *) .contextRow:not(.routeRow):not(.genUiRow) button[aria-haspopup="menu"] { max-width: 52px; }
 }

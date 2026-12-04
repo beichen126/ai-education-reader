@@ -284,7 +284,7 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
         <span className={css.contextLabel}>{tx('模式', 'Mode')}</span>
         {hasNewRevision && selectedDefinition && <><span className={css.revisionHint}>{tx('有新版本', 'Update available')}</span><button type="button" className={css.applyButton} disabled={!!disabledReason} onClick={() => void applyMode(selectedDefinition)}>{tx('应用新版本', 'Apply update')}</button></>}
         <div className={css.switcher}>
-          <Button ref={modeTriggerRef} size="sm" variant="outline" disabled={!!disabledReason} aria-haspopup="menu" aria-expanded={openMenu === 'mode'} aria-controls={modeMenuId} aria-label={tx('切换对话模式', 'Switch chat mode')} title={disabledReason} onKeyDown={(event) => handleTriggerKeyDown('mode', event)} onClick={() => toggleMenu('mode')}><span className={css.activeMode} data-testid="active-conversation-mode" aria-live="polite">{activeModeName}</span> ▾</Button>
+          <Button ref={modeTriggerRef} size="sm" variant="outline" disabled={!!disabledReason} aria-haspopup="menu" aria-expanded={openMenu === 'mode'} aria-controls={modeMenuId} aria-label={tx('切换对话模式', 'Switch chat mode')} title={disabledReason || activeModeName} onKeyDown={(event) => handleTriggerKeyDown('mode', event)} onClick={() => toggleMenu('mode')}><span className={css.activeMode} data-testid="active-conversation-mode" aria-live="polite">{activeModeName}</span> ▾</Button>
           {openMenu === 'mode' && <div id={modeMenuId} className={css.menu + ' ' + css.modeMenu} role="menu" aria-label={tx('模式', 'Modes')} onKeyDown={(event) => handleMenuKeyDown('mode', event)}>
             <div className={css.menuHeading}>{tx('模式', 'Modes')}</div>
             {modes.map((mode) => {
