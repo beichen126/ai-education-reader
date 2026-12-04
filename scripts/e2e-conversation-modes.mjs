@@ -71,6 +71,13 @@ await modeMenu.getByRole('menuitemradio', { name: /数学证明教练/ }).click(
 await page.locator('[data-testid="active-conversation-mode"]').getByText('数学证明教练', { exact: true }).waitFor({ state: 'visible', timeout: 10000 })
 assert(await page.locator('[data-testid="active-conversation-mode"]').innerText() === '数学证明教练', 'selected custom mode becomes current route mode')
 
+const genUiTrigger = page.getByRole('button', { name: '切换 GenUI' })
+await genUiTrigger.press('ArrowDown')
+const genUiMenu = page.getByRole('menu', { name: 'GenUI 生成选项' })
+await genUiMenu.getByRole('menuitemradio', { name: '简化' }).click()
+await page.getByTestId('active-genui-preset').getByText('简化', { exact: true }).waitFor()
+assert(await page.getByTestId('active-conversation-mode').innerText() === '数学证明教练', 'GenUI switching leaves the custom chat mode selected')
+
 await installMockModel(page, ['数学模式回答'])
 const composer = page.locator('textarea[aria-label="输入消息"]')
 await composer.fill('请继续证明')
@@ -79,6 +86,7 @@ await page.getByText('数学模式回答', { exact: true }).waitFor({ state: 'vi
 const request = getLastRequestBody()
 const requestText = JSON.stringify(request || {})
 assert(requestText.includes('数学证明教练。先明确命题，再逐步给出证明。'), 'next request uses the selected custom mode system snapshot')
+assert(requestText.includes('GenUI 简化版'), 'next request uses the simplified GenUI preset selected in the chat header')
 const stored = await readConversation(page, conversationId)
 assert(stored.promptTransitions?.at(-1)?.snapshot?.name === '数学证明教练', 'custom route transition is durable')
 assert(stored.messages.some(message => message.role === 'assistant' && message.content === '数学模式回答'), 'next message completes under the selected custom mode')
@@ -86,6 +94,7 @@ assert(stored.messages.some(message => message.role === 'assistant' && message.c
 await page.reload({ waitUntil: 'networkidle' })
 await page.locator('[data-testid="active-conversation-mode"]').waitFor({ state: 'visible', timeout: 10000 })
 assert(await page.locator('[data-testid="active-conversation-mode"]').innerText() === '数学证明教练', 'reload preserves the route mode snapshot')
+await page.getByTestId('active-genui-preset').getByText('简化', { exact: true }).waitFor()
 
 await browser.close()
 for (const line of results) console.log(line)

@@ -4,7 +4,8 @@ import { deleteBranchSubtree, renameBranch } from './branch-service'
 import { resolveBranchLineage, descendantBranchIds } from './branch-path'
 import type { ConversationBranch } from './branch-types'
 import { branchThreadKey, useHasDraft } from '../engine/draft-store'
-import { getPromptPreferences } from '../prompts/prompt-preferences'
+import { getPromptPreferences, setGenUiGenerationPreset } from '../prompts/prompt-preferences'
+import type { GenUiGenerationPreset } from '../genui/generation-presets'
 import { capturePromptSnapshot } from '../prompts/prompt-resolution'
 import { listConversationModeDefinitions, promptSnapshotNeedsApply, samePromptSnapshot, switchConversationMode } from '../prompts/prompt-mode-service'
 import { PROMPT_CATALOG_CHANGED_EVENT } from '../prompts/prompt-service'
@@ -28,7 +29,14 @@ type Props = {
   onModeChanged: () => Promise<void> | void
 }
 
-type OpenMenu = 'route' | 'mode' | null
+type MenuKind = 'route' | 'mode' | 'genui'
+type OpenMenu = MenuKind | null
+
+const genUiOptions = [
+  { value: 'full', zh: '完整', en: 'Full' },
+  { value: 'simple', zh: '简化', en: 'Simplified' },
+  { value: 'blank', zh: '空白', en: 'Blank' },
+] as const
 
 /** Route context for the active thread, including the mode used by future messages. */
 export function BranchBar({ conversationId, branches, activeBranchId, effectiveMessageCount, effectiveTransitions, busy, onSwitch, onChanged, onModeChanged, contextSummary, leadingControl, trailingControl }: Props) {
@@ -39,11 +47,18 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
   const [defaultModeId, setDefaultModeId] = useState('builtin-conversation-default')
   const [switchingId, setSwitchingId] = useState<string | null>(null)
   const [modeError, setModeError] = useState<string | null>(null)
+  const [genUiPreset, setGenUiPreset] = useState<GenUiGenerationPreset | null>(null)
+  const [savingGenUi, setSavingGenUi] = useState(false)
+  const [genUiError, setGenUiError] = useState<string | null>(null)
   const routeTriggerRef = useRef<HTMLButtonElement | null>(null)
   const modeTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const genUiTriggerRef = useRef<HTMLButtonElement | null>(null)
   const focusFrameRef = useRef<number | null>(null)
   const routeMenuId = 'conversation-route-menu-' + conversationId
   const modeMenuId = 'conversation-mode-menu-' + conversationId
+  const genUiMenuId = 'conversation-genui-menu-' + conversationId
+  const menuIdFor = (kind: MenuKind) => ({ route: routeMenuId, mode: modeMenuId, genui: genUiMenuId })[kind]
+  const triggerFor = (kind: MenuKind) => ({ route: routeTriggerRef, mode: modeTriggerRef, genui: genUiTriggerRef })[kind].current
   const initialMenuFocus = useRef<'selected' | 'first' | 'last'>('selected')
   const draftNonEmpty = useHasDraft(activeBranchId ? branchThreadKey(activeBranchId) : conversationId)
 
@@ -53,6 +68,7 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
       if (cancelled) return
       setModes(definitions)
       setDefaultModeId(preferences.defaultConversationModeId)
+      setGenUiPreset(preferences.genUiGenerationPreset ?? 'full')
       setModeError(null)
     }).catch(() => { if (!cancelled) setModeError(tx('无法加载会话模式。', 'Unable to load chat modes.')) })
     return () => { cancelled = true }
@@ -67,7 +83,7 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
 
   useEffect(() => {
     if (!openMenu) { setEditId(null); return }
-    const menuId = openMenu === 'mode' ? modeMenuId : routeMenuId
+    const menuId = menuIdFor(openMenu)
     const menu = document.getElementById(menuId)
     const items = menu ? Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')).filter((item) => !(item as HTMLButtonElement).disabled) : []
     if (items.length === 0) return
@@ -79,28 +95,27 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
         : selected >= 0 ? selected : 0
     initialMenuFocus.current = 'selected'
     items[focusIndex]?.focus()
-  }, [openMenu, modeMenuId, routeMenuId, branches, activeBranchId, modes, defaultModeId])
+  }, [openMenu, modeMenuId, routeMenuId, genUiMenuId, branches, activeBranchId, modes, defaultModeId])
 
   useEffect(() => {
     if (!openMenu) return
     const dismiss = (event: PointerEvent) => {
       const target = event.target as Node | null
-      const trigger = openMenu === 'mode' ? modeTriggerRef.current : routeTriggerRef.current
-      const menu = document.getElementById(openMenu === 'mode' ? modeMenuId : routeMenuId)
+      const trigger = triggerFor(openMenu)
+      const menu = document.getElementById(menuIdFor(openMenu))
       if (target && !trigger?.contains(target) && !menu?.contains(target)) setOpenMenu(null)
     }
     document.addEventListener('pointerdown', dismiss)
     return () => document.removeEventListener('pointerdown', dismiss)
-  }, [openMenu, modeMenuId, routeMenuId])
+  }, [openMenu, modeMenuId, routeMenuId, genUiMenuId])
 
   const lineage = activeBranchId ? resolveBranchLineage(branches, activeBranchId) : null
 
-  function focusTrigger(kind: OpenMenu): void {
+  function focusTrigger(kind: MenuKind): void {
     if (focusFrameRef.current !== null) window.cancelAnimationFrame(focusFrameRef.current)
     focusFrameRef.current = window.requestAnimationFrame(() => {
       focusFrameRef.current = null
-      const trigger = kind === 'mode' ? modeTriggerRef.current : routeTriggerRef.current
-      trigger?.focus()
+      triggerFor(kind)?.focus()
     })
   }
 
@@ -148,7 +163,7 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
       return
     }
     if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-    const menuId = kind === 'mode' ? modeMenuId : routeMenuId
+    const menuId = menuIdFor(kind)
     const menu = document.getElementById(menuId)
     const items = menu ? Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')).filter((item) => !(item as HTMLButtonElement).disabled) : []
     if (items.length === 0) return
@@ -161,6 +176,23 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
   async function go(branchId: string | undefined) {
     closeMenu('route')
     try { await onSwitch(branchId) } finally { focusTrigger('route') }
+  }
+
+  async function applyGenUiPreset(value: GenUiGenerationPreset) {
+    if (savingGenUi) return
+    if (value === genUiPreset) { closeMenu('genui'); return }
+    setSavingGenUi(true)
+    setGenUiError(null)
+    closeMenu('genui', false)
+    try {
+      const preferences = await setGenUiGenerationPreset(value)
+      setGenUiPreset(preferences.genUiGenerationPreset ?? 'full')
+    } catch (error) {
+      setGenUiError(localizedErrorText(error, 'Unable to save the GenUI setting.'))
+    } finally {
+      setSavingGenUi(false)
+      focusTrigger('genui')
+    }
   }
 
   async function saveRename() {
@@ -193,6 +225,7 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
   const modeName = (name: string | undefined, id?: string) => promptDisplayName(name, id) || tx('默认', 'Default')
   const branchName = (title: string) => localizedBranchTitle(title)
   const activeModeName = legacy ? tx('模式未记录（来自 v1.x）', 'Mode not recorded (from v1.x)') : modeName(activeSnapshot?.name || selectedDefinition?.name, activeSnapshot?.profileId || selectedDefinition?.id)
+  const activeGenUiOption = genUiOptions.find(({ value }) => value === genUiPreset)
   const hasNewRevision = !!activeSnapshot && !!selectedDefinition && promptSnapshotNeedsApply(activeSnapshot, selectedDefinition)
   const disabledReason = busy ? tx('发送或生成中，停止后才能切换模式', 'Stop the current send or response before switching modes') : switchingId ? tx('正在应用会话模式', 'Applying chat mode') : undefined
 
@@ -262,8 +295,20 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
           </div>}
         </div>
       </div>
+      <div className={css.contextRow + ' ' + css.genUiRow} data-testid="conversation-context-row">
+        <span className={css.contextLabel}>GenUI</span>
+        <div className={css.switcher}>
+          <Button ref={genUiTriggerRef} size="sm" variant="outline" disabled={savingGenUi || genUiPreset === null} aria-haspopup="menu" aria-expanded={openMenu === 'genui'} aria-controls={genUiMenuId} aria-label={tx('切换 GenUI', 'Switch GenUI')} onKeyDown={(event) => handleTriggerKeyDown('genui', event)} onClick={() => toggleMenu('genui')}>
+            <span data-testid="active-genui-preset" aria-live="polite">{activeGenUiOption ? tx(activeGenUiOption.zh, activeGenUiOption.en) : '…'}</span> ▾
+          </Button>
+          {openMenu === 'genui' && <div id={genUiMenuId} className={css.menu + ' ' + css.genUiMenu} role="menu" aria-label={tx('GenUI 生成选项', 'GenUI generation')} onKeyDown={(event) => handleMenuKeyDown('genui', event)}>
+            {genUiOptions.map(({value,zh,en}) => <button key={value} type="button" className={css.menuItem} role="menuitemradio" aria-checked={value === genUiPreset} onClick={() => void applyGenUiPreset(value)}>{tx(zh,en)}</button>)}
+          </div>}
+        </div>
+      </div>
       <div className={css.summary}>{contextSummary}</div>
       {modeError && <div className={css.modeError} role="alert">{modeError}</div>}
+      {genUiError && <div className={css.genUiError} role="alert">{genUiError}</div>}
     </div>
   )
 }

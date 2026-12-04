@@ -521,6 +521,7 @@ export function PromptManager() {
     setBusy(true); setError(null); setNotice(null)
     try {
       setPreferences(await setGenUiGenerationPreset(value))
+      window.dispatchEvent(new Event(PROMPT_CATALOG_CHANGED_EVENT))
       setNotice(tx('已保存，从下一次对话请求生效。', 'Saved. Applies to the next chat request.'))
     } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
   }
