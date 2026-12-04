@@ -166,7 +166,7 @@ scenario = 'V200-FCR-02'
 if (shouldRun(scenario)) {
   const { context, page } = await openScenario('v201-branch-failure', [msg('failure-u1', 'user', '问题'), msg('failure-a1', 'assistant', '回答')])
   await createBranchFromMessage(page, 0)
-  await page.locator('text=当前路线').first().waitFor({ state: 'visible', timeout: 10000 })
+  await page.getByText('路线', { exact: true }).waitFor({ state: 'visible', timeout: 10000 })
   let requests = 0
   await page.route('**/chat/completions', (route) => {
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': '*' }, body: '' })

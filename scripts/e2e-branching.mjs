@@ -32,7 +32,7 @@ await page.waitForTimeout(200)
 // Branch from A1 (first assistant message) via real UI.
 await createBranchFromMessage(page, 0)
 const barText = await page.textContent('body').catch(() => '')
-const hasBar = /当前路线/.test(barText)
+const hasBar = await page.getByText('路线', { exact: true }).isVisible()
 assert(hasBar, 'BranchBar appears after branching')
 const branchTitle = ((barText.match(/分支\s*[0-9]+/) || [])[0] || '').trim()
 assert(!!branchTitle, 'BranchBar shows a branch name (got ' + JSON.stringify(branchTitle) + ')')

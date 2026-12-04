@@ -37,7 +37,7 @@ await seedAndBoot(page, { convs: [conv], settings: { apiKey: 'sk-test', model: '
 
 // Enter Branch A.
 await createBranchFromMessage(page, 0)
-assert((await page.textContent('body')).includes('当前路线'), 'BranchBar visible after branching')
+assert(await page.getByText('路线', { exact: true }).isVisible(), 'BranchBar visible after branching')
 
 // Send a branch message -> generation starts streaming from the real SSE server.
 await page.locator('textarea[class*="composerText"]').fill('分支停止测试')

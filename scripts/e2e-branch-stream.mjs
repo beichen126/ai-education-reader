@@ -15,7 +15,7 @@ await seedAndBoot(page, { convs: [conv], settings: { apiKey: 'sk-test', model: '
 
 // Branch from A1 -> Branch A active.
 await createBranchFromMessage(page, 0)
-assert((await page.textContent('body')).includes('当前路线'), 'BranchBar visible after branching')
+assert(await page.getByText('路线', { exact: true }).isVisible(), 'BranchBar visible after branching')
 
 // Install a staggered mock so generation runs for a while.
 await installAsyncMockModel(page, [
@@ -63,8 +63,7 @@ const branchGone = await branchMessages(branchId)
 assert(branchGone === null, 'branch deleted during generation (no resurrection; late writes dropped)')
 const body = await page.textContent('body')
 assert(body.includes('流问二'), 'active route fell back to Main (shows Main content)')
-const barNow = await page.locator('text=当前路线').count()
-assert(barNow === 0 || body.includes('当前路线'), 'BranchBar reflects the deleted-branch state (no active branch switcher left, count=' + barNow + ')')
+assert(await page.getByRole('button', { name: '切换到主线' }).count() === 0, 'BranchBar no longer shows an active branch')
 
 // reload -> the branch stays gone.
 await page.reload({ waitUntil: 'networkidle' })

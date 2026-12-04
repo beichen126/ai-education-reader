@@ -228,7 +228,7 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
       {trailingControl && <div className={css.headerAction}>{trailingControl}</div>}
       {leadingControl}
       <div className={css.contextRow + ' ' + css.routeRow} data-testid="conversation-context-row">
-        <span className={css.contextLabel}>{tx('当前路线', 'Current route')}</span>
+        <span className={css.contextLabel}>{tx('路线', 'Route')}</span>
         {activeBranchId && <button type="button" className={css.branchItem} onClick={() => void go(undefined)} aria-label={tx('切换到主线', 'Switch to Main')}>{tx('主线', 'Main')} ›</button>}
         <div className={css.switcher}>
           <Button ref={routeTriggerRef} size="sm" variant="outline" aria-haspopup="menu" aria-expanded={openMenu === 'route'} aria-controls={routeMenuId} aria-label={tx('切换路线', 'Switch route')} title={lineage?.map(id => branchName(branches.find(branch => branch.id === id)?.title || '')).join(' › ')} onKeyDown={(event) => handleTriggerKeyDown('route', event)} onClick={() => toggleMenu('route')}><span>{activeBranchId ? branchName(branches.find(branch => branch.id === activeBranchId)?.title || tx('分支', 'Branch')) : tx('主线', 'Main')}</span> ▾</Button>
