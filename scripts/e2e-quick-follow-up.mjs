@@ -67,13 +67,13 @@ async function readConversation(page, id) {
   }), id)
 }
 
-async function readBranches(page) {
+async function readActiveConversationId(page) {
   return page.evaluate(() => new Promise((resolve, reject) => {
     const request = indexedDB.open('ai-education-reader')
     request.onsuccess = () => {
       const db = request.result
-      const get = db.transaction('conversationBranches', 'readonly').objectStore('conversationBranches').getAll()
-      get.onsuccess = () => { try { db.close() } catch {} ; resolve(get.result) }
+      const get = db.transaction('settings', 'readonly').objectStore('settings').get('lastConversationId')
+      get.onsuccess = () => { db.close(); resolve(get.result.value) }
       get.onerror = () => reject(get.error)
     }
     request.onerror = () => reject(request.error)
@@ -160,9 +160,9 @@ await page.locator('[data-testid="quick-follow-up-bar"]').waitFor({ state: 'visi
 await installMockModel(page, ['分支快捷回答'])
 await page.getByRole('button', { name: '发送快捷追问：反问' }).click()
 await page.getByText('分支快捷回答', { exact: true }).waitFor({ state: 'visible', timeout: 15000 })
-const branches = await readBranches(page)
-const branchQuick = branches.flatMap((branch) => branch.messages).find((item) => item.quickFollowUp?.promptId === 'quick-challenge')
-assert(branchQuick?.content === '请用一个问题检查我的理解', 'branch click creates a branch-local real user message')
+const forkedChat = await readConversation(page, await readActiveConversationId(page))
+const branchQuick = forkedChat.messages.find((item) => item.quickFollowUp?.promptId === 'quick-challenge')
+assert(forkedChat.id !== conversationId && branchQuick?.content === '请用一个问题检查我的理解', 'quick follow-up is stored in the independent fork')
 const rootAfterBranch = await readConversation(page, conversationId)
 assert(!rootAfterBranch.messages.some((item) => item.quickFollowUp?.promptId === 'quick-challenge'), 'branch quick follow-up does not pollute root history')
 

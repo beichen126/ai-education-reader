@@ -46,10 +46,7 @@ try {
 
     await archive.click()
     await older.waitFor()
-    const search = page.getByPlaceholder('搜索归档…')
-    await search.fill('missing')
-    await older.waitFor({ state: 'hidden' })
-    await search.fill('older')
+    assert.equal(await page.getByPlaceholder('搜索归档…').count(), 0)
     await older.click()
     await page.getByText('Keep this answer', { exact: true }).waitFor()
     await openSidebar()
@@ -60,7 +57,7 @@ try {
     await older.waitFor()
     assert.equal(await older.getByText('置顶', { exact: true }).count(), 0)
     await page.close()
-    console.log('PASS ' + width + 'px chat pin, unpin, archive, search, open, restore and reload')
+    console.log('PASS ' + width + 'px chat pin, unpin, archive, open, restore and reload')
   }
 } finally {
   await browser.close()
