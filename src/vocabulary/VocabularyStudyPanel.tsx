@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, Modal } from '../dsh/primitives'
 import { tx } from '../engine/locale'
 import { newStableId } from '../engine/types'
 import { readAloud, stopReadAloud, useReadAloud } from '../speech/read-aloud'
+import { useBackTarget } from '../engine/back-navigation'
 import { loadVocabularyStudy, newRound, normalizeWord, subscribeVocabularyStudy, updateVocabularyStudy, type StudyBatch, type StudyRound, type VocabularyStudy } from './study-data'
 import css from './vocabulary-study.module.css'
 import '../genui/vocabulary.module.css'
@@ -67,9 +68,26 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
   const [custom, setCustom] = useState('')
   const [setup, setSetup] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<StudyBatch>()
+  const batchMenu = useRef<HTMLDetailsElement>(null)
+  const [batchMenuOpen, setBatchMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const batch = study?.batches.find(item => item.id === study.activeBatchId)
+  function closeBatchMenu(restoreFocus = false) {
+    const menu = batchMenu.current
+    if (!menu) return
+    menu.open = false
+    if (restoreFocus) menu.querySelector('summary')?.focus()
+  }
+  useBackTarget(batchMenuOpen, () => closeBatchMenu(true), 20)
+  useEffect(() => {
+    if (!batchMenuOpen) return
+    const outside = (event: PointerEvent) => {
+      if (!batchMenu.current?.contains(event.target as Node)) closeBatchMenu()
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [batchMenuOpen])
   const keys = Object.keys(catalog) as (keyof Catalog)[]
   const label = (key: keyof Catalog) => tx(catalogLabels[key][0], catalogLabels[key][1])
   useEffect(() => {
@@ -151,7 +169,7 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
     <header className={css.header}>
       <div className={css.toolbar}>
         {leading}
-        <label>{tx('模式', 'Mode')} <select value={view} disabled={!batch || setup || busy} onChange={event => {
+        <label>{tx('模式', 'Mode')} <select className={css.modePicker} value={view} disabled={!batch || setup || busy} onChange={event => {
           const mode = event.target.value as StudyRound['view']
           editRound(stage => { stage.view = mode })
         }}>
@@ -159,16 +177,24 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
           <option value="learn">{tx('背诵', 'Study')}</option>
           <option value="all">{tx('整批词表', 'All words')}</option>
         </select></label>
-        <label>{tx('批次', 'Batch')} <select className={css.batchPicker} value={setup || !batch ? 'new' : 'batch:' + batch.id} disabled={!study || busy} onChange={event => {
-          const choice = event.target.value
-          if (choice === 'new') setSetup(true)
-          else if (choice === 'delete') setPendingDelete(batch)
-          else void commit(current => ({ ...current, activeBatchId: choice.slice('batch:'.length) })).then(ok => { if (ok) setSetup(false) })
-        }}>
-          {study?.batches.map(item => <option key={item.id} value={'batch:' + item.id}>{item.name}</option>)}
-          <option value="new">{tx('新建批次', 'New batch')}</option>
-          {batch && !setup && <option value="delete">{tx('删除当前批次…', 'Delete current batch…')}</option>}
-        </select></label>
+        <details ref={batchMenu} className={css.batchMenu} onToggle={event => setBatchMenuOpen(event.currentTarget.open)}
+          onKeyDown={event => {
+            if (event.key === 'Escape' && event.currentTarget.open) { event.preventDefault(); closeBatchMenu(true) }
+          }}>
+          <summary>{tx('批次', 'Batch')}</summary>
+          <div className={css.batchOptions}>
+            {study?.batches.map(item => <button key={item.id} type="button" disabled={busy} aria-current={!setup && item.id === batch?.id ? 'true' : undefined}
+              onClick={() => {
+                closeBatchMenu(true)
+                void commit(current => ({ ...current, activeBatchId: item.id })).then(ok => { if (ok) setSetup(false) })
+              }}>{item.name}</button>)}
+            <button type="button" disabled={!study || busy} onClick={() => { closeBatchMenu(true); setSetup(true) }}>{tx('新建批次', 'New batch')}</button>
+            {batch && !setup && <button type="button" className={css.deleteBatch} disabled={busy} onClick={() => {
+              closeBatchMenu(true)
+              setPendingDelete(batch)
+            }}>{tx('删除当前批次…', 'Delete current batch…')}</button>}
+          </div>
+        </details>
       </div>
       {!setup && batch && <p className={css.progress} aria-live="polite">
         <span>{tx(`第 ${batch.rounds.length} 轮`, `Round ${batch.rounds.length}`)}</span>

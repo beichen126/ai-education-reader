@@ -1,9 +1,23 @@
 .study { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; color: var(--dsw-alias-label-primary); }
 .header { flex: none; padding: 4px 8px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
-.toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; color: var(--dsw-alias-label-primary); }
+.toolbar { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; color: var(--dsw-alias-label-primary); }
 .toolbar label { display: inline-flex; align-items: center; gap: 4px; font-size: .8125rem; font-weight: 600; white-space: nowrap; }
 .toolbar select { min-height: 28px; padding-inline: 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); color: inherit; font-size: .75rem; }
-.batchPicker { max-width: clamp(6.25rem, 23vw, 16rem); text-overflow: ellipsis; }
+.modePicker { field-sizing: content; }
+.batchMenu summary { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding-inline: 8px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); cursor: pointer; list-style: none; font-size: .75rem; white-space: nowrap; }
+.batchMenu summary::-webkit-details-marker { display: none; }
+.batchMenu summary::after { content: ''; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1px 1px 0; transform: translateY(-1px) rotate(45deg); }
+.batchOptions { position: absolute; z-index: 4; inset-inline-end: 0; top: calc(100% + 4px); width: min(17rem, 100%); max-height: min(22rem, 65dvh); overflow: auto; display: grid; padding: 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; background: var(--dsw-alias-bg-layer-2); box-shadow: var(--dsw-shadow-pl3); }
+.batchOptions button { min-height: 40px; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.batchOptions button:hover, .batchOptions button[aria-current] { background: var(--dsw-alias-interactive-bg-hover); }
+.batchOptions button[aria-current] { font-weight: 600; }
+.batchOptions button[aria-current]::after { content: ' ✓'; }
+.batchOptions .deleteBatch { color: var(--dsw-alias-state-danger-primary, #c44646); }
+@media (max-width: 400px) {
+  .header { padding-inline: 6px; }
+  .toolbar { column-gap: 4px; }
+  .batchMenu summary { padding-inline: 6px; }
+}
 .progress { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 2px 6px; margin: 3px 3px 1px; color: var(--dsw-alias-label-secondary); font-size: .75rem; font-variant-numeric: tabular-nums; }
 .progress span + span::before { content: '·'; margin-inline-end: 6px; }
 .panel { flex: 1; min-height: 0; min-width: 0; overflow: auto; padding: 1rem; }

@@ -61,22 +61,18 @@ import { promptDisplayName } from '../prompts/prompt-display'
 import css from './cockpit.module.css'
 import { layoutStore, useLayoutStore } from '../engine/layout-store'
 import { useReadingPosition } from './use-reading-position'
+import { featureOptions as features, loadFeature, saveFeature } from '../engine/workspace-resume'
 
 const PdfPanel = lazy(() => import('../pdf/PdfPanel').then(module => ({ default: module.PdfPanel })))
 const DocumentContextPicker = lazy(() => import('../documents/DocumentContextPicker').then(module => ({ default: module.DocumentContextPicker })))
 const VocabularyStudyPanel = lazy(() => import('../vocabulary/VocabularyStudyPanel').then(module => ({ default: module.VocabularyStudyPanel })))
 const ReadingGallery = lazy(() => import('../gallery/Gallery').then(module => ({ default: module.ReadingGallery })))
 
-const features = [
-  { id: 'chat', zh: '对话', en: 'Chat' },
-  { id: 'reading', zh: '阅读', en: 'Reading' },
-  { id: 'vocabulary', zh: '背词', en: 'Vocabulary' },
-  { id: 'companion', zh: '陪伴', en: 'Companion' },
-] as const
-
 export function Conversation() {
   useUiLanguage()
-  const [feature, setFeature] = useState<(typeof features)[number]>(features[0])
+  const [activeFeature, setActiveFeature] = useState(loadFeature)
+  const feature = features.find(option => option.id === activeFeature) ?? features[0]
+  const selectFeature = (id: typeof activeFeature) => { saveFeature(id); setActiveFeature(id) }
   const chatVisible = feature.id === 'chat'
   const session = useSessions(s => s.byId[s.current || ''])
   const projects = useProjects()
@@ -93,7 +89,7 @@ export function Conversation() {
     <span>{tx('功能', 'Feature')}</span>
     <select data-testid="feature-picker" value={feature.id} onChange={event => {
       const selected = features.find(option => option.id === event.target.value)
-      if (selected) setFeature(selected)
+      if (selected) selectFeature(selected.id)
     }}>
       {features.map(option => <option key={option.id} value={option.id}>{tx(option.zh, option.en)}</option>)}
     </select>
@@ -253,7 +249,7 @@ export function Conversation() {
       {feature.id !== 'reading' && feature.id !== 'vocabulary' && (!session || !promptPath) && <div className={css.emptyHeader}>{mobileNavigation}{featurePicker}<FullscreenButton /></div>}
       {feature.id === 'reading' && <Suspense fallback={<div className={css.emptyHeader}>{mobileNavigation}{featurePicker}</div>}>
         <ReadingGallery key={JSON.stringify([readingProjectId, session?.id])} projectId={readingProjectId} conversationId={session?.id}
-          leading={<>{mobileNavigation}{featurePicker}</>} onReturnToChat={() => setFeature(features[0])} />
+          leading={<>{mobileNavigation}{featurePicker}</>} onReturnToChat={() => selectFeature('chat')} />
       </Suspense>}
       {feature.id === 'vocabulary' && <Suspense fallback={<div className={css.emptyHeader}>{mobileNavigation}{featurePicker}</div>}>
         <VocabularyStudyPanel leading={<>{mobileNavigation}{featurePicker}</>} />

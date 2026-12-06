@@ -1,6 +1,8 @@
 .overlay { position: fixed; inset: 0; z-index: 1400; display: flex; flex-direction: column; min-width: 0; background: var(--dsw-alias-bg-base); }
 .reading { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
-.readingListToolbar { display: flex; align-items: center; gap: 4px; padding: 4px 6px; }
+.readingListToolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px; }
+.readingListActions { display: flex; gap: 4px; margin-inline-start: auto; }
+.readingListActions button { min-height: 40px; padding-inline: 7px; white-space: nowrap; }
 .readingViewer, .readingImageSurface { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .readingViewer:has(.readingOcrHost > *) .readingImageSurface { visibility: hidden; }
 .readingOcrHost { position: absolute; inset: 0; }

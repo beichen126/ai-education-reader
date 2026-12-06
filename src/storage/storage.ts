@@ -7,6 +7,7 @@ import type { Annotation } from '../annotations/annotation-types'
 import type { StoredBinary } from './binary-store'
 import { MAX_STUDY_CARD_TITLE_LENGTH } from '../study-cards/study-card-types'
 import { clearReadingPositions } from '../engine/reading-position'
+import { clearWorkspaceResume } from '../engine/workspace-resume'
 import { activeBranchKey, BRANCH_DRAFT_PREFIX, type ConversationBranch } from '../branches/branch-types'
 
 // Persisted attachment row (Stage 9.4D). Blob bytes live in OPFS-first storage via
@@ -25,6 +26,7 @@ export async function clearAllLocalData(): Promise<{ partialCleanup: boolean; fa
   const {clearImageSearchRuntime}=await import('../web-images/search');await clearImageSearchRuntime()
   await idbClearAll()
   clearReadingPositions()
+  clearWorkspaceResume()
   try { if(typeof localStorage!=='undefined') for(const key of Object.keys(localStorage)) if(key.startsWith('dsh.genui.')) localStorage.removeItem(key) } catch { /* Storage may be unavailable in private mode. */ }
   try {
     const r = await clearOpfsAppRoot()
