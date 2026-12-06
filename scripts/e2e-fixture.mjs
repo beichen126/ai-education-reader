@@ -90,25 +90,37 @@ export async function installMockModel(page, deltas, finishReason = 'stop') {
 export function openMessageActions(page, index = 0) {
   return page.locator('button[aria-label="消息操作"]').nth(index).click()
 }
-/** Open the message menu AND its 开启特殊分支 submenu (v2.2.0 nested structure). */
-export async function openSpecialBranchMenu(page, index = 0) {
-  await openMessageActions(page, index)
-  await page.locator('[data-testid="message-action-special"]').waitFor({ state: 'visible', timeout: 5000 })
-  await page.locator('[data-testid="message-action-special"]').click()
-  await page.locator('[data-testid="message-action-special-menu"]').waitFor({ state: 'visible', timeout: 5000 })
-  return page.locator('[data-testid="message-action-special-menu"]')
-}
-/** Save the indexed assistant reply as a study card through the real menu. */
-export async function saveCardFromMessage(page, index = 0) {
-  await openMessageActions(page, index)
-  await page.locator('[data-testid="message-action-save-card"]').waitFor({ state: 'visible', timeout: 5000 })
-  await page.locator('[data-testid="message-action-save-card"]').click()
-}
+/** Seed a branch in the legacy storage format for compatibility tests. */
 export async function createBranchFromMessage(page, index = 0) {
-  await openMessageActions(page, index)
-  await page.locator('text=从这里分支').waitFor({ state: 'visible', timeout: 5000 })
-  await page.locator('text=从这里分支').click()
-  await page.waitForTimeout(500)
+  const forkMessageId = await page.getByTestId('message-actions').nth(index).evaluate(button => button.closest('[data-message-id]').dataset.messageId)
+  await page.evaluate(async forkMessageId => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('ai-education-reader')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(['conversationBranches', 'settings'], 'readwrite')
+      const settings = tx.objectStore('settings')
+      const store = tx.objectStore('conversationBranches')
+      const current = settings.get('lastConversationId')
+      current.onsuccess = () => {
+        const conversationId = current.result.value
+        const list = store.index('by_conversation').getAll(conversationId)
+        list.onsuccess = () => {
+          const branches = list.result
+          const parentBranchId = branches.find(branch => branch.messages.some(message => message.id === forkMessageId))?.id
+          const id = crypto.randomUUID()
+          store.add({id, conversationId, parentBranchId, forkMessageId, title:'分支 ' + (branches.length + 1), createdAt:Date.now(), updatedAt:Date.now(), messages:[]})
+          settings.put({key:'activeBranch:' + conversationId, value:id})
+        }
+      }
+      tx.oncomplete = resolve
+      tx.onerror = () => reject(tx.error)
+    })
+    db.close()
+  }, forkMessageId)
+  await page.reload({waitUntil:'networkidle'})
 }
 /* Async/staggered SSE mock for branch stream stop/delete tests.
  * steps: [{ text, delayMs }] — each delta is sent after its delay (from previous). 'finish' is sent

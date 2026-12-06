@@ -175,7 +175,7 @@ for (const size of [
   await drawer.locator('[data-testid="sidebar-collapse"]').click()
   const contextBar = page.locator('[role="navigation"][aria-label="会话上下文"]')
   await contextBar.waitFor({ state: 'visible', timeout: 10000 })
-  assert(await contextBar.locator('[data-testid="conversation-context-row"]').count() === 3, size.width + 'px Context Bar exposes route, mode, and GenUI controls')
+  assert(await contextBar.locator('[data-testid="conversation-context-row"]').count() === 2, size.width + 'px Context Bar exposes mode and GenUI controls')
   const modeTrigger = page.locator('button[aria-label="切换对话模式"]')
   const expectedModeName = size.width === 375 ? '记录模式' : '默认'
   assert(await modeTrigger.count() === 1 && await page.locator('[data-testid="active-conversation-mode"]').innerText() === expectedModeName, size.width + 'px mobile context keeps the route snapshot and mode trigger')
@@ -199,10 +199,9 @@ for (const size of [
 
   const genUiTrigger = contextBar.getByRole('button', { name: '切换 GenUI' })
   const modeBox = await modeTrigger.boundingBox()
-  const routeBox = await contextBar.getByRole('button', { name: '切换路线' }).boundingBox()
   const genUiBox = await genUiTrigger.boundingBox()
-  const toolbarInline = modeBox.y === routeBox.y && routeBox.y === genUiBox.y && modeBox.x < routeBox.x && routeBox.x < genUiBox.x
-  assert(toolbarInline, size.width + 'px mode, route, and GenUI stay on the same line' + (toolbarInline ? '' : ' ' + JSON.stringify({ modeBox, routeBox, genUiBox })))
+  assert(modeBox.y === genUiBox.y && modeBox.x < genUiBox.x, size.width + 'px mode and GenUI stay on the same line')
+  assert(await contextBar.getByRole('button', { name: '切换路线' }).count() === 0, size.width + 'px independent chats omit the legacy route switcher')
   await genUiTrigger.click()
   const genUiMenu = contextBar.getByRole('menu', { name: 'GenUI 生成选项' })
   assert(await genUiMenu.getByRole('menuitemradio').count() === 3, size.width + 'px GenUI menu exposes all three presets')

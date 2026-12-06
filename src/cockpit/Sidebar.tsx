@@ -11,8 +11,7 @@ import { documentUiActions } from '../documents/document-ui-store'
 import { layoutStore, navigateProjects, persistSidebarLayout, useLayoutStore, type ProjectNavigation } from '../engine/layout-store'
 import { SIDEBAR_COMPACT_THRESHOLD } from '../dsh/layout/columns'
 import { displayTitle, sanitizeTitle, MAX_TITLE_LEN } from '../engine/session-title'
-import { IconNewChatOutline16, IconSearchOutline16, IconSettingsOutline16, IconClockOutline16, IconFullscreenOutline16, IconFolderOpenOutline16, IconListPenOutline16, IconArchiveOutline20, Input } from '../dsh/primitives'
-import { learningUiActions } from '../study-cards/learning-ui-store'
+import { IconNewChatOutline16, IconSettingsOutline16, IconClockOutline16, IconFullscreenOutline16, IconFolderOpenOutline16, IconArchiveOutline20 } from '../dsh/primitives'
 import { IconPhoto16 } from './composer-icons'
 import css from './cockpit.module.css'
 import { useFullscreen } from '../engine/use-fullscreen'
@@ -30,21 +29,19 @@ export function Sidebar({ collapsed, width }: { collapsed: boolean; width: numbe
   const navigation = useLayoutStore(s => s.projectNavigation)
   const projectMode = navigation.view !== 'chats'
   const project = navigation.view === 'project' ? projects.find(item => item.id === navigation.projectId) : undefined
-  const [q, setQ] = useState('')
   const [showArchive, setShowArchive] = useState(false)
   const [organizationError, setOrganizationError] = useState(false)
   const { fs, toggle } = useFullscreen()
-  const query = q.trim().toLowerCase()
-  const projectRows = projects.filter(item => (item.archivedAt !== undefined) === showArchive && item.name.toLowerCase().includes(query))
+  const projectRows = projects.filter(item => (item.archivedAt !== undefined) === showArchive)
     .sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) || b.createdAt - a.createdAt)
   const filtered = sessions.filter(session => (!project || session.projectId === project.id) &&
-    (session.archivedAt !== undefined) === showArchive && localizedSessionTitle(session).toLowerCase().includes(query))
+    (session.archivedAt !== undefined) === showArchive)
   filtered.sort((a, b) => showArchive
     ? (b.archivedAt ?? 0) - (a.archivedAt ?? 0)
     : (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0))
-  const toggleArchive = () => { setShowArchive(value => !value); setQ(''); setOrganizationError(false) }
+  const toggleArchive = () => { setShowArchive(value => !value); setOrganizationError(false) }
   const navigate = (next: ProjectNavigation) => {
-    setShowArchive(false); setQ(''); setOrganizationError(false)
+    setShowArchive(false); setOrganizationError(false)
     void navigateProjects(next).catch(() => setOrganizationError(true))
   }
   const openProject = (selected: ReaderProject) => {
@@ -54,7 +51,7 @@ export function Sidebar({ collapsed, width }: { collapsed: boolean; width: numbe
     if (existing) void sessionsActions.open(existing.id).catch(() => setOrganizationError(true))
   }
   const createChat = () => {
-    setShowArchive(false); setQ('')
+    setShowArchive(false)
     if (project?.archivedAt !== undefined) return
     void sessionsActions.newChat(project?.id).catch(() => setOrganizationError(true))
   }
@@ -89,7 +86,6 @@ export function Sidebar({ collapsed, width }: { collapsed: boolean; width: numbe
         <button type="button" className={css.railBtn} data-testid="rail-new-chat" aria-label={t('sidebar.newChat')} title={t('sidebar.newChat')} onClick={createChat}><IconNewChatOutline16 /></button>
         <button type="button" className={css.railBtn} data-testid="rail-images" aria-label={tx('图片资料', 'Images')} title={tx('图片资料', 'Images')} onClick={openImages}><IconPhoto16 /></button>
         <button type="button" className={css.railBtn} data-testid="rail-files" aria-label={tx('资料库', 'Library')} title={tx('资料库', 'Library')} onClick={openFiles}><IconFolderOpenOutline16 /></button>
-        <button type="button" className={css.railBtn} data-testid="rail-cards" aria-label={tx('学习中心', 'Learning center')} title={tx('学习中心', 'Learning center')} onClick={() => learningUiActions.openLibrary('cards')}><IconListPenOutline16 /></button>
         <div className={css.railSpacer} />
         {!isAndroidReader() && <button type="button" className={css.railBtn} data-testid="rail-fullscreen" aria-label={fsTitle} title={fsTitle} onClick={toggle}><IconFullscreenOutline16 /></button>}
         <button type="button" className={css.railBtn} data-testid="rail-settings" aria-label={tx('设置', 'Settings')} title={tx('设置', 'Settings')} onClick={uiActions.openSettings}><IconSettingsOutline16 /></button>
@@ -118,12 +114,6 @@ export function Sidebar({ collapsed, width }: { collapsed: boolean; width: numbe
           <IconFolderOpenOutline16 /> <span>{tx('资料库', 'Library')}</span>
         </button>
       </div>
-      <div className={css.sidebarSection}>{tx('学习', 'Study')}</div>
-      <div className={css.sidebarEntries}>
-        <button type="button" className={css.entryBtn} data-testid="sidebar-entry-cards" onClick={() => learningUiActions.openLibrary('cards')}>
-          <IconListPenOutline16 /> <span>{tx('学习中心', 'Learning center')}</span>
-        </button>
-      </div>
       <div className={css.sidebarSection + ' ' + css.historyHeading}>
         <span>{projectMode && !project ? tx('项目', 'Projects') : showArchive ? tx('已归档会话', 'Archived chats') : tx('会话', 'Chats')}</span>
         <div className={css.historyActions}>
@@ -133,7 +123,6 @@ export function Sidebar({ collapsed, width }: { collapsed: boolean; width: numbe
         </button>
         </div>
       </div>
-      <div className={css.sidebarSearch}><Input icon={<IconSearchOutline16 />} value={q} onChange={e => setQ(e.target.value)} placeholder={projectMode && !project ? tx('搜索项目…', 'Search projects…') : showArchive ? tx('搜索归档…', 'Search archive…') : t('sidebar.search')} /></div>
       {project && <div className={css.projectHeading} data-testid="project-heading">
         <button className={css.archiveToggle} type="button" aria-label={tx('返回项目', 'Back to projects')} onClick={() => navigate({ view: 'projects' })}>‹</button>
         <strong className={css.sessionTitle}>{project.name}</strong>
@@ -142,7 +131,7 @@ export function Sidebar({ collapsed, width }: { collapsed: boolean; width: numbe
       <div className={css.sidebarList}>
         {projectMode && !project ? <ProjectList projects={projectRows} archived={showArchive} onOpen={openProject} onError={setOrganizationError} /> : <>
         {filtered.map(s => <SessionRow key={s.id} session={s} active={s.id === current} narrow={narrow} onOrganizationError={setOrganizationError} />)}
-        {filtered.length === 0 && <div className={css.sidebarEmpty}>{query ? tx('没有匹配的会话', 'No matching chats') : showArchive ? tx('暂无归档会话', 'No archived chats') : tx('暂无会话', 'No chats')}</div>}
+        {filtered.length === 0 && <div className={css.sidebarEmpty}>{showArchive ? tx('暂无归档会话', 'No archived chats') : tx('暂无会话', 'No chats')}</div>}
         </>}
       </div>
       <div className={css.sidebarFoot}>

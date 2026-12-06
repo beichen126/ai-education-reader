@@ -15,7 +15,7 @@ await seedAndBoot(page, { convs: [conv], settings: { apiKey: 'sk-test', model: '
 
 // Branch from A1 -> Branch A active.
 await createBranchFromMessage(page, 0)
-assert(await page.getByText('路线', { exact: true }).isVisible(), 'BranchBar visible after branching')
+assert(await page.getByRole('button', { name: '切换路线', exact: true }).isVisible(), 'BranchBar visible after branching')
 
 // Install a staggered mock so generation runs for a while.
 await installAsyncMockModel(page, [

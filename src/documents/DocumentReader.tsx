@@ -13,8 +13,6 @@ import { getDocumentNote, saveDocumentNote } from './document-note-service'
 import { useSessions, getSessionsCurrent, sessionsActions } from '../engine/sessions-store'
 import { listConversations } from '../storage/storage'
 import { allBranches } from '../branches/branch-store'
-import { listStudyCardsByDocumentPage, type StudyCard } from '../study-cards/study-card-service'
-import { learningUiActions } from '../study-cards/learning-ui-store'
 import { formatBytes } from '../storage/diagnostics'
 import type { ContextRenderProgress } from '../pdf/pdf-context-render'
 import { validatePdfRange, countPdfRangePages, needsPdfContextSoftConfirm, MAX_PDF_CONTEXT_PAGES, type PdfSelection } from '../pdf/pdf-types'
@@ -48,7 +46,7 @@ import { AiTocProgressDialog } from './AiTocProgressDialog'
 import { useSettings } from '../engine/settings-store'
 import type { MappedTocItem } from './toc-mapping'
 import type { LearningDocument, ChapterNode } from './document-types'
-import { getUiLanguage, localizedConversationTitle, localizedErrorText, localizedStudyCardTitle, tx } from '../engine/locale'
+import { getUiLanguage, localizedConversationTitle, localizedErrorText, tx } from '../engine/locale'
 import { findConversationsByDocumentPage, type PdfPageConversationHit } from '../pdf/pdf-page-conversations'
 import { flushNoteEditorSession, type NoteEditorSession } from './note-session'
 import { NoteAvailabilityGate, NoteReadCache, noteAvailabilityFrom, noteHasContent, noteKey, notePersistedState, type NoteAvailability } from './note-availability'
@@ -553,14 +551,11 @@ export function DocumentReader() {
   }, [notesOpen, noteLoading, currentNoteKey])
 
   // Reverse provenance is a pure, ON-DEMAND query (Stage 2 §5.6): the reader does not
-  // read conversations, branches or cards while the panel is closed, and a page turn only
+  // read conversations, or branches while the panel is closed, and a page turn only
   // ever re-queries the exact (documentId, page) pair the user is looking at.
-  // Stage 7 splits the panel into two independent categories: 会话 and 学习卡片.
   const sessionsListRef = useSessions(s => s.list)
   const [relatedRevision, setRelatedRevision] = useState(0)
-  const [relatedCards, setRelatedCards] = useState<StudyCard[]>([])
   const [relatedConvState, setRelatedConvState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
-  const [relatedCardState, setRelatedCardState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   useEffect(() => {
     if (!relatedOpen) return
     if (!docId || !doc) return
@@ -570,8 +565,6 @@ export function DocumentReader() {
       const targetPage = page
       const targetDocId = doc.id
       setRelatedConvState('loading')
-      setRelatedCardState('loading')
-      // One category failing never blocks the other.
       void Promise.all([listConversations(), allBranches()]).then(([conversations, branches]) => {
         if (cancelled) return
         setRelatedConversations(findConversationsByDocumentPage(targetDocId, targetPage, conversations, branches))
@@ -582,15 +575,6 @@ export function DocumentReader() {
         setRelatedConvState('error')
         setRelatedError(tx('会话读取失败，可关闭面板后重试。', 'Unable to load chats. Close the panel and try again.'))
       })
-      void listStudyCardsByDocumentPage(targetDocId, targetPage).then(cards => {
-        if (cancelled) return
-        setRelatedCards(cards)
-        setRelatedCardState('ready')
-      }).catch(() => {
-        if (cancelled) return
-        setRelatedCards([])
-        setRelatedCardState('error')
-      })
     }, 200)
     return () => { cancelled = true; window.clearTimeout(timer) }
   }, [relatedOpen, relatedRevision, docId, doc?.id, page, sessionsListRef])
@@ -599,9 +583,7 @@ export function DocumentReader() {
     if (relatedOpen) return
     setRelatedConversations([])
     setRelatedError(null)
-    setRelatedCards([])
     setRelatedConvState('idle')
-    setRelatedCardState('idle')
   }, [relatedOpen])
   const openRelatedPanel = () => {
     setRelatedOpen(open => {
@@ -609,17 +591,6 @@ export function DocumentReader() {
       return !open
     })
   }
-  const openRelatedCard = (card: StudyCard) => {
-    const documentId = card.documentRefs.find(ref => ref.documentId)?.documentId ?? ''
-    learningUiActions.openCard(card.id, {
-      filter: documentId ? { kind: 'document', documentId } : { kind: 'all' },
-      query: '',
-      sort: 'created-desc',
-      seed: 1,
-      orderedIds: relatedCards.map(item => item.id),
-    })
-  }
-
   // ---- Invalidate any PENDING zoom render on navigation (Agent G, G2): every page turn / doc
   //      switch (and reader close) bumps the zoom generation, so a zoom that is still rendering
   //      never installs a Blob for a page the user already left. Installed zoom URLs are
@@ -1155,7 +1126,7 @@ export function DocumentReader() {
           )}
           {doc && (
             <button className={css.relatedBtn} data-testid="reader-related-toggle" aria-expanded={relatedOpen} onClick={openRelatedPanel}>
-              {tx('关于此页', 'About this page')}{relatedOpen && (relatedConversations.length + relatedCards.length) > 0 ? ' ' + (relatedConversations.length + relatedCards.length) : ''}
+              {tx('关于此页', 'About this page')}{relatedOpen && relatedConversations.length > 0 ? ' ' + relatedConversations.length : ''}
             </button>
           )}
           <button ref={tocToggleRef} className={css.tocToggle} data-testid="reader-toc-toggle" aria-expanded={tocPanelClosed ? false : (isNarrowViewport() ? tocOpen : true)} aria-controls={loadError ? undefined : 'reader-toc-panel'} onClick={toggleToc}>{tx('目录', 'Outline')}</button>
@@ -1174,16 +1145,6 @@ export function DocumentReader() {
               <span className={css.relatedConversation}>{localizedConversationTitle(hit.conversationTitle)}</span>
               <span className={css.relatedMeta}>{new Date(hit.messageCreatedAt).toLocaleString(getUiLanguage() === 'en' ? 'en-US' : 'zh-CN')} · {tx('消息 ', 'Message ')}{hit.messageId.slice(0, 8)}</span>
               {hit.messagePreview && <span className={css.relatedPreview}>“{hit.messagePreview}”</span>}
-            </button>
-          ))}
-          <div className={css.relatedGroupTitle} data-testid="reader-related-cards-group">{tx('学习卡片', 'Study cards')}{relatedCardState === 'ready' ? tx('（' + relatedCards.length + '）', ' (' + relatedCards.length + ')') : ''}</div>
-          {relatedCardState === 'loading' && <div className={css.relatedMeta} data-testid="reader-related-cards-loading">{tx('正在读取学习卡片…', 'Loading study cards…')}</div>}
-          {relatedCardState === 'error' && <div className={css.relatedError} data-testid="reader-related-cards-error">{tx('学习卡片读取失败', 'Unable to load study cards')}</div>}
-          {relatedCardState === 'ready' && relatedCards.length === 0 && <div className={css.relatedMeta} data-testid="reader-related-cards-empty">{tx('这一页还没有学习卡片。', 'No study cards on this page yet.')}</div>}
-          {relatedCards.map(card => (
-            <button type="button" className={css.relatedItem} data-testid="reader-related-card" data-card-id={card.id} key={card.id} onClick={() => openRelatedCard(card)}>
-              <span className={css.relatedConversation}>{localizedStudyCardTitle(card.title, card.titleMode, card.autoTitleOrdinal)}</span>
-              <span className={css.relatedMeta}>{localizedConversationTitle(card.source.conversationTitleSnapshot) || tx('学习卡片', 'Study card')}</span>
             </button>
           ))}
           {relatedError && <div className={css.relatedError} data-testid="reader-related-error">{relatedError}</div>}

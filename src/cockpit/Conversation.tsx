@@ -22,7 +22,7 @@ import { useDraftDocuments, setDraftDocuments, useDraftImageIds, useDraftMateria
 import { ComposerInput } from './ComposerInput'
 import { typedLocalFile, useComposerFileDrop } from './composer-file-input'
 import { useAttachmentPreview, useLazyAttachmentPreview } from '../engine/use-attachment-preview'
-import { localizedErrorText, localizedStudyCardTitle, t, tx, useUiLanguage } from '../engine/locale'
+import { localizedErrorText, t, tx, useUiLanguage } from '../engine/locale'
 import { IconCloseOutline16, IconFolderOpenOutline16, Button } from '../dsh/primitives'
 import { useCopyFeedback } from '../dsh/primitives/use-copy-feedback'
 import { ZoomableImageDialog } from '../gallery/ZoomableImageDialog'
@@ -42,15 +42,7 @@ import { buildAttachmentDisplayItems, type AttachmentDisplayItem } from '../atta
 import { PdfContextCard } from './PdfContextCard'
 import { BranchBar } from '../branches/BranchBar'
 import { FullscreenButton } from './FullscreenButton'
-import { MessageActionMenu, type CardSaveState } from '../branches/MessageActionMenu'
-import { createStudyCardFromAssistantMessage, getStudyCard } from '../study-cards/study-card-service'
-import type { StudyCardRating } from '../study-cards/study-card-types'
-import { learningUiActions } from '../study-cards/learning-ui-store'
-import { ArtifactCreateDialog } from '../artifacts/ArtifactCreateDialog'
-import { ArtifactViewerBody } from '../artifacts/ArtifactViewerBody'
-import { createArtifactDraft, removeArtifact, isArtifactSourceLive } from '../artifacts/artifact-service'
-import { getArtifact } from '../artifacts/artifact-store'
-import { generateArtifact, ArtifactGenerationError } from '../artifacts/artifact-generation'
+import { MessageActionMenu } from '../branches/MessageActionMenu'
 import { runBranchReply } from '../engine/branch-thread'
 import { branchThreadKey, getBranchDraft, setBranchDraftText, addBranchDraftImages, removeBranchDraftImage, clearBranchDraftMemory } from '../engine/draft-store'
 import { useBranchChat } from './use-branch-chat'
@@ -58,13 +50,11 @@ import { setActiveBranch } from '../branches/branch-store'
 import { buildEffectivePromptPath } from '../prompts/effective-prompt-path'
 import { ConversationPromptInspector } from '../prompts/ConversationPromptInspector'
 import { resolveMessageNavigation } from './message-navigation'
-import { sendTextChat } from '../api/deepseek'
 import { listPromptCatalog } from '../prompts/prompt-service'
 import { sortEnabledQuickFollowUps } from '../prompts/quick-follow-up'
 import { quickFollowUpAnchor } from './quick-follow-up-anchor'
 import { buildConversationTurns, type ConversationTurn } from './conversation-turns'
-import type { CreateArtifactKind, StudyArtifact } from '../artifacts/artifact-types'
-import type { ArtifactPromptBundleSnapshot, QuickFollowUpPrompt } from '../prompts/prompt-types'
+import type { QuickFollowUpPrompt } from '../prompts/prompt-types'
 import type { Message as TMessage } from '../engine/types'
 import type { PromptTransition } from '../prompts/prompt-types'
 import { promptDisplayName } from '../prompts/prompt-display'
@@ -162,12 +152,13 @@ export function Conversation() {
   const lastMsg0 = lastMsg
   const activeStreamingId = status === 'streaming' && lastMsg0?.role === 'assistant' ? lastMsg0.id : undefined
   const [menuMsgId, setMenuMsgId] = useState<string | null>(null)
-  const [creating, setCreating] = useState<{ kind: CreateArtifactKind; messageId: string; customEntry?: boolean } | null>(null)
-  const [creatingBusy, setCreatingBusy] = useState(false)
-  const [creatingError, setCreatingError] = useState<string | undefined>(undefined)
-  const [cardSaves, setCardSaves] = useState<Record<string, { state: CardSaveState; title?: string; cardId?: string; rating?: StudyCardRating; error?: string }>>({})
-  const [cardNotice, setCardNotice] = useState<string | null>(null)
-  const [openArtifact, setOpenArtifact] = useState<StudyArtifact | null>(null)
+  const [forkError, setForkError] = useState<string | null>(null)
+  const forkFrom = async (messageId: string) => {
+    if (!session) return
+    setForkError(null)
+    try { await sessionsActions.fork(session.id, messageId, branchChat.activeBranchId) }
+    catch (error) { setForkError(localizedErrorText(error, 'Unable to create a forked chat.')) }
+  }
   const [inspectedTransition, setInspectedTransition] = useState<PromptTransition | null>(null)
   const [quickFollowUps, setQuickFollowUps] = useState<QuickFollowUpPrompt[]>([])
   const [quickSendingId, setQuickSendingId] = useState<string | null>(null)
@@ -190,11 +181,6 @@ export function Conversation() {
     }).catch(() => { if (!cancelled) setQuickFollowUps([]) })
     return () => { cancelled = true }
   }, [promptManagerOpen])
-  useEffect(() => {
-    if (!cardNotice) return
-    const timer = window.setTimeout(() => setCardNotice(null), 3200)
-    return () => window.clearTimeout(timer)
-  }, [cardNotice])
   const quickFollowUpAnchorId = quickFollowUpAnchor(messages, activeStreamingId)
   const sendQuickFollowUp = async (item: QuickFollowUpPrompt) => {
     if (!session || !activeThread || !quickFollowUpAnchorId || busy || quickSendingId) return
@@ -208,87 +194,6 @@ export function Conversation() {
         await sessionsActions.sendUserMessage(activeThread.conversationId, item.userPrompt, [], { quickFollowUp, draftDisposition: 'preserve' })
       }
     } finally { setQuickSendingId(null) }
-  }
-  async function onCreateArtifact(input: { kind: CreateArtifactKind; prompt: string; presetId?: string; promptBundle: ArtifactPromptBundleSnapshot }) {
-    if (!session || !creating || creatingBusy) return
-    setCreatingBusy(true); setCreatingError(undefined)
-    let draftId: string | undefined
-    try {
-      const a = await createArtifactDraft({ kind: input.kind, conversationId: session.id, branchId: branchChat.activeBranchId, throughMessageId: creating.messageId, prompt: input.prompt, presetId: input.presetId, promptBundle: input.promptBundle })
-      draftId = a.id
-      const out = await generateArtifact(a.id, { call: artifactModelCall })
-      setCreating(null); setOpenArtifact(out); void branchChat.refresh()
-    } catch (e) {
-      // A2: never swallow generation errors. The dialog stays open and shows the error.
-      setCreatingError(localizedErrorText(e, e instanceof ArtifactGenerationError ? 'Unable to generate this study output.' : 'Generation failed.'))
-      // A1: if the fresh draft was never claimed (busy / pre-flight failure), don't leak it.
-      if (draftId) {
-        const cur = await getArtifact(draftId)
-        if (cur && cur.status === 'draft') await removeArtifact(draftId).catch(() => undefined)
-      }
-    } finally {
-      setCreatingBusy(false)
-    }
-  }
-  function openLibrary() { learningUiActions.openLibrary('cards') }
-  /**
-   * Save ONE completed assistant reply as a study card (§8.2). No model call, no network,
-   * no prompt: the card body is exactly this message's content. The commit is owned by the
-   * service, so an unmount mid-flight still completes; only the UI update is guarded.
-   */
-  const mountedRef = useRef(true)
-  useEffect(() => {
-    mountedRef.current = true
-    return () => { mountedRef.current = false }
-  }, [])
-  const saveCard = async (messageId: string, rating?: StudyCardRating) => {
-    const conversationId = session?.id
-    if (!conversationId || !activeThread) return
-    if (cardSaves[messageId]?.state === 'saving') return
-    const branchId = branchChat.activeBranchId
-    setCardSaves(previous => ({ ...previous, [messageId]: { ...previous[messageId], state: 'saving' } }))
-    try {
-      const result = await createStudyCardFromAssistantMessage({ conversationId, assistantMessageId: messageId, ...(branchId ? { branchId } : {}), ...(rating !== undefined ? { rating } : {}) })
-      if (result.kind === 'created' || result.kind === 'existing') {
-        const card = result.card
-        const displayCardTitle = localizedStudyCardTitle(card.title, card.titleMode, card.autoTitleOrdinal)
-        if (mountedRef.current) {
-          setCardSaves(previous => ({ ...previous, [messageId]: { state: 'saved', title: displayCardTitle, cardId: card.id, rating: card.rating } }))
-          if (result.kind === 'existing' && rating === undefined) {
-            learningUiActions.openCard(card.id, { filter: { kind: 'all' }, query: '', sort: 'created-desc', seed: 1, orderedIds: [card.id] })
-          }
-          setCardNotice(rating !== undefined
-            ? tx('已保存学习卡片「' + displayCardTitle + '」并评为 ' + rating + ' 分', 'Saved study card “' + displayCardTitle + '” with a ' + rating + '-star rating')
-            : result.kind === 'created'
-              ? tx('已保存为学习卡片「' + displayCardTitle + '」', 'Saved as study card “' + displayCardTitle + '”')
-              : tx('这条回复已经保存过，已打开原卡片「' + displayCardTitle + '」', 'This response was already saved. Opened “' + displayCardTitle + '”.'))
-        }
-      } else {
-        if (mountedRef.current) {
-          const message = localizedErrorText(result.message, 'Unable to save this study card.')
-          setCardSaves(previous => ({ ...previous, [messageId]: { state: 'failed', error: message } }))
-          setCardNotice(message)
-        }
-      }
-    } catch (error) {
-      const message = localizedErrorText(error, 'Save failed. Try again.')
-      if (mountedRef.current) {
-        setCardSaves(previous => ({ ...previous, [messageId]: { state: 'failed', error: message } }))
-        setCardNotice(tx('保存失败：', 'Save failed: ') + message)
-      }
-    }
-  }
-  const viewSavedCard = async (messageId: string) => {
-    const saved = cardSaves[messageId]
-    if (!saved?.cardId) { void saveCard(messageId); return }
-    const current = await getStudyCard(saved.cardId)
-    if (!current) {
-      setCardSaves(previous => ({ ...previous, [messageId]: { state: 'idle' } }))
-      await saveCard(messageId)
-      return
-    }
-    learningUiActions.openCard(saved.cardId, { filter: { kind: 'all' }, query: '', sort: 'created-desc', seed: 1, orderedIds: [saved.cardId] })
-    setCardNotice(tx('已打开学习卡片「' + (saved.title || '未命名卡片') + '」', 'Opened study card “' + (saved.title || 'Untitled card') + '”'))
   }
   return (
     <div className={css.conversation} data-testid="conversation">
@@ -307,6 +212,7 @@ export function Conversation() {
         }}>{tx('返回查看', 'View response')}</button>
       </div>}
       {visibleSendError && !busy && <div className={css.errorBanner} role="alert" aria-live="assertive">{localizedErrorText(visibleSendError, 'Unable to send the message. Try again.')}</div>}
+      {forkError && <div className={css.errorBanner} role="alert">{forkError}</div>}
       {session && promptPath && (<BranchBar
         leadingControl={mobileNavigation}
         trailingControl={<FullscreenButton />}
@@ -345,13 +251,12 @@ export function Conversation() {
             const transition = previous ? transitionByBoundary.get(previous.id) : undefined
             return <Fragment key={m.id}>
               {transition && <PromptTransitionDivider transition={transition} onOpen={() => setInspectedTransition(transition)} />}
-              <MessageRow m={m} streamingId={activeStreamingId} convId={session?.id} branchId={branchChat.activeBranchId} menuOpen={menuMsgId === m.id} cardSave={cardSaves[m.id]} onToggleMenu={(open) => setMenuMsgId(open ? m.id : null)} onBranch={(mid) => { void branchChat.branchFrom(mid) }} onArtifact={(kind, mid) => { setCreatingError(undefined); setCreating({ kind, messageId: mid }) }} onArtifactCustom={(mid) => { setCreatingError(undefined); setCreating({ kind: 'note', messageId: mid, customEntry: true }) }} onSaveCard={(mid, rating) => void saveCard(mid, rating)} onViewSavedCard={(mid) => void viewSavedCard(mid)} onInspectQuickFollowUp={setInspectedQuickFollowUp} />
+              <MessageRow m={m} streamingId={activeStreamingId} convId={session?.id} branchId={branchChat.activeBranchId} menuOpen={menuMsgId === m.id} onToggleMenu={(open) => setMenuMsgId(open ? m.id : null)} onBranch={(mid) => void forkFrom(mid)} onInspectQuickFollowUp={setInspectedQuickFollowUp} />
               {quickFollowUpAnchorId === m.id && activeThread && <QuickFollowUpBar items={quickFollowUps} disabled={busy || !!quickSendingId} sendingId={quickSendingId} onSend={(item) => void sendQuickFollowUp(item)} onInspect={setInspectedQuickFollowUp} onConfigure={() => uiActions.openPromptManager('quick-follow-up')} />}
             </Fragment>
             })}
           </>}
         </div>
-        <div style={{ padding: '0.25rem 0.75rem', display: 'flex', gap: '0.5rem' }}><Button size="sm" variant="ghost" data-testid="conversation-learning-center" onClick={openLibrary}>{tx('学习中心', 'Learning center')}</Button></div>
         <Composer key={generationKey} dropTargetRef={listRef} sessionId={session?.id} busy={busy} generationKey={generationKey} status={status} thread={activeThread} onBranchSent={() => void branchChat.refresh()} />
       </div>
       {turns.length > 1 && <ConversationTurnRail turns={turns} activeId={activeTurnId} onSelect={(turn) => {
@@ -361,11 +266,8 @@ export function Conversation() {
         setActiveTurnId(turn.id)
       }} />}
       </div>
-      {cardNotice && <div className={css.cardNotice} role="status" aria-live="polite" data-testid="card-save-status">{cardNotice}<button type="button" className={css.cardNoticeClose} aria-label={tx('关闭提示', 'Dismiss')} onClick={() => setCardNotice(null)}>×</button></div>}
-      {creating && (<div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div onClick={(e) => e.stopPropagation()} style={{ background: 'var(--dsw-alias-bg-layer-2)', borderRadius: '12px', padding: '1rem', boxShadow: '0 8px 32px rgba(0,0,0,0.2)' }}><ArtifactCreateDialog sourceLabel={creatingSourceLabel(session, branchChat.activeBranchId, creating.messageId)} initialKind={creating.kind} customEntry={creating.customEntry} busy={creatingBusy} error={creatingError} onSubmit={(i) => void onCreateArtifact(i)} onCancel={() => setCreating(null)} /></div></div>)}
       {inspectedTransition && <ConversationPromptInspector transition={inspectedTransition} positionLabel={inspectedTransition.afterMessageId ? tx('从下一条消息开始', 'From the next message') : tx('会话开始', 'Start of chat')} onClose={() => setInspectedTransition(null)} />}
       {inspectedQuickFollowUp && <QuickFollowUpPromptDialog metadata={inspectedQuickFollowUp} onClose={() => setInspectedQuickFollowUp(null)} />}
-      {openArtifact && <ArtifactViewerOverlay artifact={openArtifact} onOpen={setOpenArtifact} onClose={() => setOpenArtifact(null)} onChanged={() => void branchChat.refresh()} />}
     </div>
   )
 }
@@ -378,7 +280,7 @@ function PromptTransitionDivider({ transition, onOpen }: { transition: PromptTra
   </div>
 }
 
-function MessageRow({ m, streamingId, convId, branchId, menuOpen, cardSave, onToggleMenu, onBranch, onArtifact, onArtifactCustom, onSaveCard, onViewSavedCard, onInspectQuickFollowUp }: { m: TMessage; streamingId?: string; convId?: string; branchId?: string; menuOpen?: boolean; cardSave?: { state: CardSaveState; title?: string; cardId?: string; rating?: StudyCardRating; error?: string }; onToggleMenu?: (open: boolean) => void; onBranch?: (messageId: string) => void; onArtifact?: (kind: CreateArtifactKind, messageId: string) => void; onArtifactCustom?: (messageId: string) => void; onSaveCard?: (messageId: string, rating?: StudyCardRating) => void; onViewSavedCard?: (messageId: string) => void; onInspectQuickFollowUp?: (metadata: QuickFollowUpMetadata) => void }) {
+function MessageRow({ m, streamingId, convId, branchId, menuOpen, onToggleMenu, onBranch, onInspectQuickFollowUp }: { m: TMessage; streamingId?: string; convId?: string; branchId?: string; menuOpen?: boolean; onToggleMenu?: (open: boolean) => void; onBranch?: (messageId: string) => void; onInspectQuickFollowUp?: (metadata: QuickFollowUpMetadata) => void }) {
   if (m.role === 'user') {
     return (
       <div className={css.msg + ' ' + css.msgUser} data-message-id={m.id}>
@@ -408,20 +310,12 @@ function MessageRow({ m, streamingId, convId, branchId, menuOpen, cardSave, onTo
           {m.content.trim() && !isStreaming && <button type="button" className={css.messageToolButton} data-testid="message-read-aloud" onClick={()=>readAloud(m.content,m.id)}>{tx('朗读全文','Read all aloud')}</button>}
           {canCopySource && <MessageSourceCopyButton source={m.content} />}
           <MessageTimestamp createdAt={m.createdAt} />
-          {(stable || canCopyReasoning) && onToggleMenu && onBranch && onArtifact && <div className={css.messageMenuAnchor}>
+          {(stable || canCopyReasoning) && onToggleMenu && onBranch && <div className={css.messageMenuAnchor}>
             <button type="button" className={css.messageToolButton} aria-label={tx('消息操作', 'Message actions')} data-testid="message-actions" aria-haspopup="menu" aria-expanded={!!menuOpen} onClick={() => onToggleMenu(!menuOpen)}>⋯</button>
             {menuOpen && <MessageActionMenu
-              conversationId={convId || ''}
-              branchId={branchId}
               message={m}
               isStreaming={isStreaming}
-              cardState={cardSave?.state ?? 'idle'}
-              cardRating={cardSave?.rating}
               onCreateBranch={() => onBranch(m.id)}
-              onCreateArtifact={(kind) => onArtifact(kind, m.id)}
-              onCreateCustomArtifact={() => onArtifactCustom?.(m.id)}
-              onSaveCard={(rating) => onSaveCard?.(m.id, rating)}
-              onViewSavedCard={() => onViewSavedCard?.(m.id)}
               onClose={() => onToggleMenu(false)}
             />}
           </div>}
@@ -851,22 +745,4 @@ function ConversationTurnRail({ turns, activeId, onSelect }: { turns: readonly C
       ))}
     </nav>
   )
-}
-
-// --- post-v1 branch/artifact UI helpers (kept additive, not part of v1 rendering path) ---
-async function artifactModelCall(args: { apiKey: string; baseUrl: string; model: string; messages: import('../api/deepseek').ApiChatMessage[]; signal: AbortSignal }): Promise<string> {
-  return (await sendTextChat({ apiKey: args.apiKey, baseUrl: args.baseUrl, model: args.model, messages: args.messages as any, signal: args.signal })).content
-}
-function creatingSourceLabel(session: { id: string } | undefined, branchId: string | undefined, messageId: string): string {
-  const base = session ? (branchId ? tx('当前分支 · ', 'Current branch · ') : tx('当前会话 · ', 'Current chat · ')) : tx('会话', 'Chat')
-  return base + tx('截止「' + messageId.slice(0, 8) + '」', 'through “' + messageId.slice(0, 8) + '”')
-}
-function ArtifactViewerOverlay({ artifact, onOpen, onClose, onChanged }: { artifact: StudyArtifact; onOpen: (a: StudyArtifact) => void; onClose: () => void; onChanged: () => void }) {
-  // A11: evaluate source liveness dynamically when the artifact is opened (the frozen
-  // source.snapshot.sourceDeleted flag is never trusted after creation).
-  const [live, setLive] = useState<boolean | null>(null)
-  useEffect(() => { let ok = true; void isArtifactSourceLive(artifact).then((v) => { if (ok) setLive(v) }).catch(() => { if (ok) setLive(false) }); return () => { ok = false } }, [artifact.id])
-  const sourceDeleted = live === false
-  const body = <ArtifactViewerBody artifact={artifact} sourceDeleted={sourceDeleted} onClose={onClose} onOpen={onOpen} onChanged={onChanged}/>
-  return (<div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 90, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}><div onClick={(e) => e.stopPropagation()} style={{ background: 'var(--dsw-alias-bg-layer-2)', borderRadius: '12px', width: 'min(54rem, 94vw)', height: '86vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>{body}</div></div>)
 }

@@ -92,7 +92,7 @@ await page.evaluate(() => new Promise((resolve, reject) => {
 }))
 await page.reload({ waitUntil: 'networkidle' })
 await dismissProductGuide(page)
-await page.getByText('Route', { exact: true }).waitFor({ state: 'visible' })
+await page.getByRole('button', { name: 'Switch route', exact: true }).waitFor({ state: 'visible' })
 const branchChrome = (await page.locator('[data-testid="conversation-context-row"]').allInnerTexts()).join('\n')
 assert(branchChrome.includes('Branch 1'), 'legacy generated branch title is localized to Branch 1')
 assert(!/[\u3400-\u9fff]/.test(branchChrome), 'branch and mode chrome contain no Chinese in English mode')

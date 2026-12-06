@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { type Conversation, type Message, type Attachment, type StableId, type DraftDisposition, type QuickFollowUpMetadata, type MaterialModes, materialModesFor, newStableId, NEW_TITLE } from './types'
 import { sanitizeTitle } from './session-title'
-import { getSetting, setSetting, getConversation, saveConversation, saveConversationRenameAndSyncCards, deleteConversation, listConversations, commitAcceptedUserMessage, updateConversationOrganization, type ConversationOrganizationAction } from '../storage/storage'
+import { getSetting, setSetting, getConversation, saveConversation, saveConversationRenameAndSyncCards, deleteConversation, listConversations, commitAcceptedUserMessage, updateConversationOrganization, forkConversation, type ConversationOrganizationAction } from '../storage/storage'
 import { getSettingsSnapshot } from './settings-store'
 import { providerPreflight } from '../api/chat-provider'
 import { streamTextChat, DeepSeekError, errorKindLabel, buildApiMessages, buildContextMessages, buildRequestMessages, countImageParts, exceedsVisionImageCount } from '../api/deepseek'
@@ -133,6 +133,12 @@ function drainWrites(convId: string): Promise<void> { return writeChains.get(con
 
 
 export const sessionsActions = {
+  async fork(sourceId: string, messageId: string, branchId?: string) {
+    const conversation = await forkConversation(sourceId, messageId, branchId)
+    if (!conversation) throw new Error('无法从这条消息创建分支会话。')
+    setState({ ...toState([...state.list, conversation], state.current, state.ready, state.status, state.sendError), focusMessage: state.focusMessage })
+    if (state.current === sourceId) await sessionsActions.open(conversation.id)
+  },
   async newChat(projectId?: string): Promise<string> {
     const c = makeSession()
     if (projectId) c.projectId = projectId

@@ -1,5 +1,8 @@
 import { idbGet, idbGetAll, idbGetAllKeys, idbPut, idbDelete, idbGetAllByIndex, idbDeleteByIndex, idbBatchPut, idbBatchDelete, idbClearAll, idbRunTxn } from './idb'
-import { normalizeConversationPdfContexts, type Attachment, type Conversation, type DraftDisposition } from '../engine/types'
+import { isStableBranchPoint, newStableId, normalizeConversationPdfContexts, type Attachment, type Conversation, type DraftDisposition } from '../engine/types'
+import { buildEffectiveConversationPath } from '../branches/branch-path'
+import { buildEffectivePromptPath } from '../prompts/effective-prompt-path'
+import { sanitizeTitle } from '../engine/session-title'
 import type { Annotation } from '../annotations/annotation-types'
 import type { StoredBinary } from './binary-store'
 import { MAX_STUDY_CARD_TITLE_LENGTH } from '../study-cards/study-card-types'
@@ -48,6 +51,53 @@ export async function saveConversation(conv: Conversation): Promise<void> {
   const normalized = normalizeConversationPdfContexts(conv)
   await idbRunTxn(['conversations'], txn => putConversation(txn.objectStore('conversations'), normalized))
 }
+
+export async function forkConversation(sourceId: string, messageId: string, branchId?: string): Promise<Conversation | undefined> {
+  let fork: Conversation | undefined
+  await idbRunTxn(['conversations', 'conversationBranches', 'settings'], txn => {
+    const conversations = txn.objectStore('conversations')
+    const settings = txn.objectStore('settings')
+    const sourceRequest = conversations.get(sourceId)
+    sourceRequest.onsuccess = () => {
+      const source = sourceRequest.result as Conversation | undefined
+      if (!source) return
+      const branchesRequest = txn.objectStore('conversationBranches').index('by_conversation').getAll(sourceId)
+      branchesRequest.onsuccess = () => {
+        const branches = branchesRequest.result as ConversationBranch[]
+        if (branchId && !branches.some(branch => branch.id === branchId)) return
+        const messages = buildEffectiveConversationPath(source, branches, branchId)
+        const index = messages.findIndex(message => message.id === messageId)
+        if (index < 0 || !isStableBranchPoint(messages[index])) return
+        const ids = new Map<string, string>()
+        const copied = messages.slice(0, index + 1).map(message => {
+          const id = newStableId()
+          ids.set(message.id, id)
+          return { ...message, id }
+        })
+        const promptTransitions = buildEffectivePromptPath(source, branches, branchId).transitions
+          .filter(transition => transition.afterMessageId === null || ids.has(transition.afterMessageId))
+          .map(transition => ({
+            ...transition,
+            id: newStableId(),
+            afterMessageId: transition.afterMessageId === null ? null : ids.get(transition.afterMessageId)!,
+          }))
+        const counterKey = 'conversationForkCount:' + sourceId
+        const counter = settings.get(counterKey)
+        counter.onsuccess = () => {
+          const number = (Number(counter.result?.value) || 0) + 1
+          const now = Date.now()
+          fork = normalizeConversationPdfContexts({
+            id: newStableId(), projectId: source.projectId, title: sanitizeTitle('分支' + number + ' ' + source.title),
+            titleManuallySet: true, createdAt: now, updatedAt: now, messages: copied, promptTransitions,
+          })
+          conversations.add(fork)
+          settings.put({ key: counterKey, value: number })
+        }
+      }
+    }
+  })
+  return fork
+}
 export async function deleteConversation(id: string): Promise<{ branchIds: string[]; attachmentIds: string[] }> {
   const branchIds: string[] = []
   const attachmentIds = new Set<string>()
@@ -79,6 +129,7 @@ export async function deleteConversation(id: string): Promise<{ branchIds: strin
     }
     removeDraft('draft:' + id)
     settings.delete(activeBranchKey(id))
+    settings.delete('conversationForkCount:' + id)
   })
   return { branchIds, attachmentIds: [...attachmentIds] }
 }

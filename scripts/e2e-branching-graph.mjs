@@ -51,13 +51,10 @@ await page.locator('button[aria-label="消息操作"]').nth(0).click()
 await page.locator('text=从这里分支').waitFor({ state: 'visible', timeout: 5000 })
 await page.locator('text=从这里分支').click()
 await page.waitForTimeout(700)
-const branches = await page.evaluate(() => new Promise((resolve) => {
-  const req = indexedDB.open('ai-education-reader')
-  req.onsuccess = () => { const db = req.result; const tx = db.transaction('conversationBranches','readonly'); const g = tx.objectStore('conversationBranches').getAll(); g.onsuccess = () => { try { db.close() } catch {}; resolve((g.result||[]).map(b => ({ title: b.title, parentBranchId: b.parentBranchId || null, fork: b.forkMessageId }))) }; g.onerror = () => resolve([]) }
-  req.onerror = () => resolve([])
-}))
-const newBranch = branches.find(b => b.title === '分支 3')
-assert(newBranch && newBranch.parentBranchId === null && newBranch.fork === 'A1', 'canonical inherited-message branch forks from ROOT (parent=null, fork=A1)')
+const forkedChat = page.getByTestId('history-session').getByText('分支1 图对话', { exact: true })
+await forkedChat.waitFor()
+assert(await page.getByText('图答一', { exact: true }).isVisible() && await page.getByText('A追问', { exact: true }).count() === 0, 'forking an inherited message opens a standalone chat ending at that message')
+await page.getByTestId('history-session').getByText('图对话', { exact: true }).click()
 
 // ---- Draft isolation ----
 await page.locator('button[aria-label="切换到主线"]').first().click()

@@ -335,7 +335,7 @@ export function SettingsDialog() {
         <div className={css.exportRow}>
           <label className={css.importBtn}><span>{tx('导入备份 ZIP / JSON', 'Import ZIP / JSON backup')}</span><input type="file" accept=".zip,.json,application/zip,application/json" hidden disabled={busy} onChange={e => { onImportFile(e.target.files?.[0]); e.target.value = '' }} /></label>
         </div>
-        <div className={css.settingsHint}>{tx('完整备份包含会话、附件、PDF、目录历史版本、笔记、分支、提示词、学习中心与界面设置，但不含 API Key。可用于迁移到其他浏览器；仍兼容旧版 JSON 备份。', 'A complete backup includes chats, attachments, PDFs, outline history, notes, branches, prompts, learning center data, and UI settings, but never your API key. Legacy JSON backups remain supported.')}</div>
+        <div className={css.settingsHint}>{tx('完整备份包含会话、附件、PDF、目录历史版本、笔记、分支、提示词、标记、历史学习记录和界面设置。备份不含 API Key，可用于迁移到其他浏览器，也兼容旧版 JSON 备份。', 'A complete backup includes chats, attachments, PDFs, outline history, notes, branches, prompts, marks, past study records and UI settings. Backups exclude API keys and can be used to move to another browser. Legacy JSON backups remain supported.')}</div>
         {msg && <div className={css.testResult} data-ok="false">{msg}</div>}
       </div>
       <div className={css.storageSection} data-testid="data-safety-center">
@@ -413,8 +413,8 @@ export function SettingsDialog() {
             <p>{tx('目录识别失败时，先检查 DeepSeek 官方 Key 和额度是否有效，再缩小目录页范围重试。具体错误信息比重复点击重试更有帮助。','If detection fails, check the official DeepSeek credentials and available credits, then retry with fewer outline pages. Read the specific error rather than repeatedly retrying unchanged input.')}</p>
           </article>
           <article>
-            <h4>{tx('复制、标记与学习中心','Copying, marks and the learning center')}</h4>
-            <p>{tx('“复制全文”复制该条消息的原始 Markdown / LaTeX；选中部分文字复制也会保留对应源文，支持跨消息选取。选中文字或公式可以标记，学习中心统一查看学习卡片和标记，并调整星级。','Copy full text copies that message’s original Markdown / LaTeX. Copying selected text preserves its corresponding source, including selections across messages. Mark selected text or formulas; use the learning center to review cards and marks and adjust star ratings.')}</p>
+            <h4>{tx('复制与标记','Copying and marking')}</h4>
+            <p>{tx('“复制全文”复制该条消息的原始 Markdown / LaTeX。选中部分文字复制也会保留对应源文，支持跨消息选取。选中文字、公式或表格后可标记，再次选中时可以取消标记。','Copy full text copies that message’s original Markdown / LaTeX. Copying selected text preserves its corresponding source, including selections across messages. Select text, formulas, or tables to mark them. Select marked content again to unmark it.')}</p>
           </article>
           <article>
             <h4>{tx('朗读与联网搜索','Read aloud and web search')}</h4>

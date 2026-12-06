@@ -24,7 +24,6 @@ import { migrateAnnotationsToStudyCards } from './annotations/annotation-migrati
 import { getProductGuideSeenVersion, markProductGuideSeen, PRODUCT_GUIDE_VERSION } from './help/product-guide-state'
 import { documentUiActions, useDocumentUi } from './documents/document-ui-store'
 import { useGallery } from './gallery/gallery-store'
-import { useLearningUi } from './study-cards/learning-ui-store'
 import { PromptManager } from './prompts/PromptManager'
 import { ReadAloudPlayer } from './speech/ReadAloudPlayer'
 
@@ -32,7 +31,6 @@ const SettingsDialog = lazy(() => import('./cockpit/SettingsDialog').then(module
 const Gallery = lazy(() => import('./gallery/Gallery').then(module => ({ default: module.Gallery })))
 const DocumentLibrary = lazy(() => import('./documents/DocumentLibrary').then(module => ({ default: module.DocumentLibrary })))
 const DocumentReader = lazy(() => import('./documents/DocumentReader').then(module => ({ default: module.DocumentReader })))
-const LearningCenter = lazy(() => import('./study-cards/LearningCenter').then(module => ({ default: module.LearningCenter })))
 
 function renderSlot(key: string, owner?: any): ReactNode {
   if (key === 'sidebar') return <Sidebar collapsed={!!owner?.collapsed} width={owner?.width ?? 0} />
@@ -62,13 +60,11 @@ export function App() {
   const productGuideOpen = useUi(s => s.productGuideOpen)
   const galleryOpen = useGallery(s => s.open)
   const documentView = useDocumentUi(s => s.view)
-  const learningView = useLearningUi(s => s.view)
   // These surfaces own state that intentionally survives closing (document summaries,
-  // reader cleanup controllers, study-card preferences). Lazy-load them on first use,
+  // reader cleanup controllers). Lazy-load them on first use,
   // then preserve their original application-lifetime mount contract.
   const galleryLoaded = useLoadedOnce(galleryOpen)
   const documentsLoaded = useLoadedOnce(documentView !== 'closed')
-  const learningCenterLoaded = useLoadedOnce(learningView !== 'closed')
   const apiKey = useSettings(s => s.apiKey)
   const [boot, setBoot] = useState<BootState>('loading')
   const productGuideCheckedRef = useRef(false)
@@ -148,7 +144,6 @@ export function App() {
       <Suspense fallback={null}>
         {settingsOpen && <SettingsDialog />}
         {promptManagerOpen && <PromptManager />}
-        {learningCenterLoaded && <LearningCenter />}
         {galleryLoaded && <Gallery />}
         {documentsLoaded && <DocumentLibrary />}
         {documentsLoaded && <DocumentReader />}
