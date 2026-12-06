@@ -64,6 +64,7 @@ import { useReadingPosition } from './use-reading-position'
 
 const PdfPanel = lazy(() => import('../pdf/PdfPanel').then(module => ({ default: module.PdfPanel })))
 const DocumentContextPicker = lazy(() => import('../documents/DocumentContextPicker').then(module => ({ default: module.DocumentContextPicker })))
+const VocabularyStudyPanel = lazy(() => import('../vocabulary/VocabularyStudyPanel').then(module => ({ default: module.VocabularyStudyPanel })))
 
 const features = [
   { id: 'chat', zh: '对话', en: 'Chat' },
@@ -247,7 +248,8 @@ export function Conversation() {
         onModeChanged={async () => { await sessionsActions.reload(session.id); await branchChat.refresh() }}
       />)}
       {(!session || !promptPath) && <div className={css.emptyHeader}>{mobileNavigation}{featurePicker}<FullscreenButton /></div>}
-      {!chatVisible && <main className={css.emptyHero} data-testid="feature-placeholder" aria-label={tx(feature.zh, feature.en)}>
+      {feature.id === 'vocabulary' && <Suspense fallback={<p role="status">{tx('正在打开背词…', 'Opening vocabulary…')}</p>}><VocabularyStudyPanel /></Suspense>}
+      {!chatVisible && feature.id !== 'vocabulary' && <main className={css.emptyHero} data-testid="feature-placeholder" aria-label={tx(feature.zh, feature.en)}>
         <h1>{tx(feature.zh, feature.en)}</h1>
         <p>{tx('功能尚未开放。', 'Coming later.')}</p>
       </main>}

@@ -52,7 +52,7 @@ try {
   const feature = page.getByRole('combobox', { name: '功能' })
   assert.deepEqual(await feature.locator('option').allTextContents(), ['对话', '阅读', '背词', '陪伴'])
   await composer.fill('切换功能时暂存的草稿')
-  for (const [value, label] of [['reading', '阅读'], ['vocabulary', '背词'], ['companion', '陪伴']]) {
+  for (const [value, label] of [['reading', '阅读'], ['companion', '陪伴']]) {
     await feature.selectOption(value)
     await page.getByRole('main', { name: label, exact: true }).waitFor()
     assert.equal(await composer.isVisible(), false)

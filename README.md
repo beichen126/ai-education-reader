@@ -13,7 +13,7 @@
 [隐私与备份](#数据隐私与备份) ·
 [Roadmap](docs/ROADMAP.md)
 
-![status](https://img.shields.io/badge/status-v4.1.26-green?style=flat-square)
+![status](https://img.shields.io/badge/status-v4.1.27-green?style=flat-square)
 
 ![license](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 ![local-first](https://img.shields.io/badge/local--first-browser-orange?style=flat-square)
@@ -193,6 +193,8 @@ API Key 只保存在当前浏览器的本地设置中，不进入完整备份 ZI
 - 想把回答的重点留下来，可以在原回复中选中内容后标记。
 
 ## 功能亮点
+
+打开「功能 → 背词」可以选词表、扣除已学范围或粘贴自己的词表，建立多轮背词批次。筛选选择和已背进度自动保存在本地，可导入「外刊词汇阅读」导出的背词 JSON，也可单独导出。中文释义和音标来自本地 ECDICT 词典，点击朗读使用 Reader 配置的 DeepSeek 语音服务。
 
 ### 把 PDF 变成可长期使用的资料
 

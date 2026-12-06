@@ -30,7 +30,7 @@ export function preferredVoice(voices: readonly SpeechSynthesisVoice[], lang: st
   return [...candidates].sort((a,b) => score(b)-score(a))[0]
 }
 
-type State = {status:'idle'|'loading'|'speaking'|'paused'|'error'; owner?:string; voice?:string; lang?:string; rate?:number; repeat?:number; repeats?:number; loop?:boolean; error?:string}
+type State = {status:'idle'|'loading'|'speaking'|'paused'|'error'; owner?:string; voice?:string; lang?:string; rate?:number; repeat?:number; repeats?:number; loop?:boolean; error?:string; inline?:boolean}
 let state: State = {status:'idle'}, generation = 0
 let audio: HTMLAudioElement | null = null
 let urls: string[] = []
@@ -72,7 +72,7 @@ export function setReadAloudRate(owner: string, rate: number) {
   if (audio) audio.playbackRate = rate
   publish({ ...state, rate })
 }
-export function readAloud(text: string, owner: string, options: { rate?: number; repeats?: number; loop?:boolean; voice?: 'stella' | 'tide'; apiKey?: string; onStarted?: () => void } = {}) {
+export function readAloud(text: string, owner: string, options: { rate?: number; repeats?: number; loop?:boolean; voice?: 'stella' | 'tide'; apiKey?: string; inline?: boolean; onStarted?: () => void } = {}) {
   stopReadAloud()
   const chunks=ttsChunks(text)
   if(!chunks.length)return
@@ -80,14 +80,15 @@ export function readAloud(text: string, owner: string, options: { rate?: number;
   const apiKey=options.apiKey ?? selectedDeepSeekServiceProfile()?.config.apiKey
   const voice=options.voice || settings.speechVoice || 'stella'
   const voiceName=voice==='tide'?'DeepSeek · Tide':'DeepSeek · Stella'
-  if(!apiKey){publish({status:'error',owner,error:'请先在设置中配置 DeepSeek API Key。'});return}
+  const presentation = { owner, inline: options.inline }
+  if(!apiKey){publish({status:'error',...presentation,error:'请先在设置中配置 DeepSeek API Key。'});return}
   const player=new Audio();audio=player
   const repeats=options.repeats ?? settings.speechRepeatCount ?? 3, loop=options.loop ?? settings.speechLoop ?? false
   let index=0, repeat=1
   const fail=(error: unknown)=>{
     if(token!==generation)return
     stopReadAloud()
-    publish({status:'error',owner,error:error instanceof Error ? error.message : '语音合成或播放失败，请重试。'})
+    publish({status:'error',...presentation,error:error instanceof Error ? error.message : '语音合成或播放失败，请重试。'})
   }
   async function next() {
     if(token!==generation)return
@@ -95,7 +96,7 @@ export function readAloud(text: string, owner: string, options: { rate?: number;
     const current=index++
     const lang=/\p{Script=Han}/u.test(chunks[current])?'zh-CN':'en-US'
     const rate=liveRate ?? options.rate ?? (lang==='zh-CN' ? settings.chineseSpeechRate ?? 1 : settings.englishSpeechRate ?? 0.9)
-    publish({status:'loading',owner,voice:voiceName,lang,rate,repeat,repeats,loop})
+    publish({status:'loading',...presentation,voice:voiceName,lang,rate,repeat,repeats,loop})
     try {
       const blob=await cachedSpeechAudio(ttsEndpoint('https://api.deepseek.com'),apiKey!,chunks[current],voice)
       if(token!==generation)return
@@ -106,7 +107,7 @@ export function readAloud(text: string, owner: string, options: { rate?: number;
       player.onerror=()=>{void evictSpeechAudio(ttsEndpoint('https://api.deepseek.com'),apiKey!,chunks[current],voice).catch(()=>{});fail(new Error('音频无法播放或数据不完整，请重试。'))}
       await player.play()
       if(token===generation) {
-        publish({status:'speaking',owner,voice:voiceName,lang,rate:player.playbackRate,repeat,repeats,loop})
+        publish({status:'speaking',...presentation,voice:voiceName,lang,rate:player.playbackRate,repeat,repeats,loop})
         if (current === 0 && repeat === 1) options.onStarted?.()
       }
     } catch(error){fail(error)}

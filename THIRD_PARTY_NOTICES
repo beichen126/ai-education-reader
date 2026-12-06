@@ -44,3 +44,9 @@ within the web build and Android assets. It is used without the DSH server.
 ECharts, Mermaid, Three.js and MapLibre engines are distributed with their
 upstream notices. Flutter GenUI/A2UI is an architectural reference; no Flutter
 SDK code is copied into this React application.
+
+ECDICT vocabulary data
+----------------------
+The vocabulary word lists, Chinese definitions and pronunciations in
+public/vocabulary/ are derived from ECDICT, https://github.com/skywind3000/ECDICT.
+They are distributed under the MIT License included in public/vocabulary/LICENSE.txt.

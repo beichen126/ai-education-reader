@@ -25,6 +25,7 @@ import { validateStudyCard } from '../study-cards/study-card-validation'
 import { buildStudyCardPageRefs } from '../study-cards/study-card-store'
 import { STUDY_CARD_PREFERENCES_KEY } from '../study-cards/learning-ui-store'
 import { LAYOUT_PREFERENCES_KEY, normalizeLayoutPreferences } from '../engine/layout-store'
+import { parseVocabularyStudy, VOCABULARY_STUDY_KEY } from '../vocabulary/study-data'
 import { isDocumentSortKey, saveSortPreference } from '../documents/document-sort'
 import { clearReadingPositions } from '../engine/reading-position'
 import { isGenUiGenerationPreset } from '../genui/generation-presets'
@@ -312,6 +313,10 @@ export function parseAndValidate(input: unknown): Backup {  if (!isObj(input)) t
   if ((settings as any).productGuideSeenVersion !== undefined && !isStr((settings as any).productGuideSeenVersion)) throw new BackupError('settings.productGuideSeenVersion 非法')
   if ((settings as any).lastConversationId !== undefined && !isStr((settings as any).lastConversationId)) throw new BackupError('settings.lastConversationId 非法')
   if ((settings as any).layoutPreferences !== undefined && !isObj((settings as any).layoutPreferences)) throw new BackupError('settings.layoutPreferences 非法')
+  if (settings.vocabularyStudy !== undefined) {
+    try { parseVocabularyStudy(settings.vocabularyStudy) }
+    catch { throw new BackupError('settings.vocabularyStudy 非法') }
+  }
 
   const convIds = new Set<string>()
   const attIds = new Set<string>()
@@ -662,6 +667,7 @@ export async function restoreBackup(backup: Backup, binaries?: {
       { key: 'speechRepeatCount', value: String(backup.settings?.speechRepeatCount ?? 3) },
       { key: 'rememberReadingPosition', value: backup.settings?.rememberReadingPosition === false ? 'false' : 'true' },
       { key: LAYOUT_PREFERENCES_KEY, value: normalizeLayoutPreferences((backup.settings as { layoutPreferences?: unknown } | undefined)?.layoutPreferences) },
+      ...(backup.settings?.vocabularyStudy ? [{ key: VOCABULARY_STUDY_KEY, value: parseVocabularyStudy(backup.settings.vocabularyStudy) }] : []),
       { key: 'productGuideSeenVersion', value: typeof (backup.settings as { productGuideSeenVersion?: unknown } | undefined)?.productGuideSeenVersion === 'string' ? (backup.settings as { productGuideSeenVersion: string }).productGuideSeenVersion : '' },
       { key: 'lastConversationId', value: typeof (backup.settings as { lastConversationId?: unknown } | undefined)?.lastConversationId === 'string' && backup.conversations.some(conversation => conversation.id === (backup.settings as { lastConversationId: string }).lastConversationId) ? (backup.settings as { lastConversationId: string }).lastConversationId : '' },
       // V3: restore the appearance + every persisted Draft row (unsent user data). The API

@@ -10,7 +10,7 @@ export function ReadAloudPlayer() {
     window.addEventListener('pagehide',stop)
     return ()=>{window.removeEventListener('pagehide',stop);stop()}
   },[])
-  if(state.status==='idle') return null
+  if(state.status==='idle' || state.inline) return null
   return <aside className={css.player} data-testid="read-aloud-player" aria-label={tx('朗读控制','Read aloud controls')}>
     <div className={css.label} role="status">{state.status==='loading' ? tx('正在合成 DeepSeek 语音…','Synthesizing DeepSeek audio…') : state.status==='error' ? state.error : <>{state.lang==='zh-CN'?tx('中文','Chinese'):tx('英文','English')} · {state.rate}× · {state.voice || tx('浏览器默认声音','Browser default voice')}</>}</div>
     <div className={css.actions}>
