@@ -13,7 +13,7 @@
 [隐私与备份](#数据隐私与备份) ·
 [Roadmap](docs/ROADMAP.md)
 
-![status](https://img.shields.io/badge/status-v4.1.27-green?style=flat-square)
+![status](https://img.shields.io/badge/status-v4.1.28-green?style=flat-square)
 
 ![license](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 ![local-first](https://img.shields.io/badge/local--first-browser-orange?style=flat-square)
@@ -194,7 +194,9 @@ API Key 只保存在当前浏览器的本地设置中，不进入完整备份 ZI
 
 ## 功能亮点
 
-打开「功能 → 背词」可以选词表、扣除已学范围或粘贴自己的词表，建立多轮背词批次。筛选选择和已背进度自动保存在本地，可导入「外刊词汇阅读」导出的背词 JSON，也可单独导出。中文释义和音标来自本地 ECDICT 词典，点击朗读使用 Reader 配置的 DeepSeek 语音服务。
+打开「功能 → 背词」，在顶栏切换筛选、背诵和整批词表，选择或新建批次。中文释义和音标来自本地 ECDICT 词典，朗读使用 Reader 配置的 DeepSeek 语音服务。「设置 → 安全」可导出本地背词进度，也可导入「外刊词汇阅读」导出的背词 JSON。
+
+打开「功能 → 阅读」可直接查看项目或当前会话的图片。在项目内从项目图片开始，之后可翻到当前项目会话的图片。顶栏提供反色、旋转、OCR 和管理，点击「管理」返回图片列表。
 
 ### 把 PDF 变成可长期使用的资料
 

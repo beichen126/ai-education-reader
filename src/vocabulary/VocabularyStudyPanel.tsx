@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Button } from '../dsh/primitives/Button'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Button, Modal } from '../dsh/primitives'
 import { tx } from '../engine/locale'
 import { newStableId } from '../engine/types'
-import { downloadJson } from '../export/download'
 import { readAloud, stopReadAloud, useReadAloud } from '../speech/read-aloud'
-import { loadVocabularyStudy, makeStudyExport, newRound, normalizeWord, readStudyExport, updateVocabularyStudy, type StudyBatch, type StudyRound, type VocabularyStudy } from './study-data'
+import { loadVocabularyStudy, newRound, normalizeWord, subscribeVocabularyStudy, updateVocabularyStudy, type StudyBatch, type StudyRound, type VocabularyStudy } from './study-data'
 import css from './vocabulary-study.module.css'
 import '../genui/vocabulary.module.css'
 
@@ -60,13 +59,14 @@ function WordDetails({ word }: { word: string }) {
 
 const PAGE_SIZE = 20
 
-export function VocabularyStudyPanel() {
+export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
   const [study, setStudy] = useState<VocabularyStudy>()
   const [catalog, setCatalog] = useState<Catalog>({})
   const [include, setInclude] = useState<keyof Catalog | 'custom'>('postgrad')
   const [excluded, setExcluded] = useState<Array<keyof Catalog>>([])
   const [custom, setCustom] = useState('')
   const [setup, setSetup] = useState(false)
+  const [pendingDelete, setPendingDelete] = useState<StudyBatch>()
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const batch = study?.batches.find(item => item.id === study.activeBatchId)
@@ -74,11 +74,12 @@ export function VocabularyStudyPanel() {
   const label = (key: keyof Catalog) => tx(catalogLabels[key][0], catalogLabels[key][1])
   useEffect(() => {
     let cancelled = false
-    void loadVocabularyStudy().then(value => { if (!cancelled) setStudy(value) },
+    const unsubscribe = subscribeVocabularyStudy(setStudy)
+    void loadVocabularyStudy().then(value => { if (!cancelled) setStudy(current => current ?? value) },
       () => { if (!cancelled) setStatus(tx('背词进度读取失败。', 'Could not load study progress.')) })
     void loadAsset<Catalog>('lists').then(value => { if (!cancelled) setCatalog(value) },
       () => { if (!cancelled) setInclude('custom') })
-    return () => { cancelled = true }
+    return () => { cancelled = true; unsubscribe() }
   }, [])
   const words = useMemo(() => {
     const removed = new Set(excluded.flatMap(key => catalog[key] ?? []))
@@ -89,7 +90,7 @@ export function VocabularyStudyPanel() {
   async function commit(change: (current: VocabularyStudy) => VocabularyStudy) {
     if (busy) return false
     setBusy(true); setStatus('')
-    try { setStudy(await updateVocabularyStudy(change)); return true }
+    try { await updateVocabularyStudy(change); return true }
     catch (error) { setStatus(error instanceof Error ? error.message : tx('保存失败。', 'Could not save changes.')); return false }
     finally { setBusy(false) }
   }
@@ -115,21 +116,14 @@ export function VocabularyStudyPanel() {
     const newBatch: StudyBatch = { schema: 1, id: newStableId(), name, created: Date.now(), words: shuffled.map(word => ({word})), rounds: [newRound()] }
     if (await commit(current => ({ activeBatchId: newBatch.id, batches: [newBatch, ...current.batches] }))) setSetup(false)
   }
-  async function importData(file: File) {
-    try {
-      if (file.size > 32 * 1024 * 1024) throw new Error(tx('背词文件超过 32 MB。', 'Study file exceeds 32 MB.'))
-      const incoming = readStudyExport(JSON.parse(await file.text()))
-      let count = 0
-      if (await commit(current => {
-        const oldIds = new Set(current.batches.map(item => item.id))
-        const added = incoming.batches.filter(item => !oldIds.has(item.id))
-        count = added.length
-        return { activeBatchId: added.find(item => item.id === incoming.activeBatchId)?.id ?? added[0]?.id ?? current.activeBatchId, batches: [...added, ...current.batches] }
-      })) {
-        setSetup(false)
-        setStatus(tx(`已导入 ${count} 个批次。已有批次保留本地进度。`, `Imported ${count} batches. Existing progress was kept.`))
-      }
-    } catch (error) { setStatus(error instanceof Error ? error.message : tx('导入失败。', 'Import failed.')) }
+  async function deleteBatch(batchId: string) {
+    if (await commit(current => {
+      const batches = current.batches.filter(item => item.id !== batchId)
+      return { batches, activeBatchId: current.activeBatchId === batchId ? batches[0]?.id ?? null : current.activeBatchId }
+    })) {
+      setPendingDelete(undefined)
+      setSetup(false)
+    }
   }
 
   const round = batch?.rounds.at(-1)
@@ -153,34 +147,37 @@ export function VocabularyStudyPanel() {
     })
   }
 
-  return <main className={css.panel} aria-label={tx('背词', 'Vocabulary')} data-testid="vocabulary-study">
-    <header className={css.group}>
-      <h1>{tx('背词', 'Vocabulary')}</h1>
-      <div className={css.actions}>
-        <Button variant="primary" onClick={() => setSetup(!setup)} disabled={!study || busy}>{tx('新建批次', 'New batch')}</Button>
-        <label className={css.importLabel}>{tx('导入背词数据', 'Import study data')}
-          <input type="file" accept=".json,application/json" aria-label={tx('导入背词数据', 'Import study data')} disabled={!study || busy} onChange={event => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) void importData(file)
-          }} />
-        </label>
-        <Button variant="outline" disabled={!study || busy} onClick={() => study && downloadJson('vocab-study.json', makeStudyExport(study))}>{tx('导出背词数据', 'Export study data')}</Button>
+  return <main className={css.study} aria-label={tx('背词', 'Vocabulary')} data-testid="vocabulary-study">
+    <header className={css.header}>
+      <div className={css.toolbar}>
+        {leading}
+        <label>{tx('模式', 'Mode')} <select value={view} disabled={!batch || setup || busy} onChange={event => {
+          const mode = event.target.value as StudyRound['view']
+          editRound(stage => { stage.view = mode })
+        }}>
+          <option value="screen">{tx('筛选', 'Screen')}</option>
+          <option value="learn">{tx('背诵', 'Study')}</option>
+          <option value="all">{tx('整批词表', 'All words')}</option>
+        </select></label>
+        <label>{tx('批次', 'Batch')} <select className={css.batchPicker} value={setup || !batch ? 'new' : 'batch:' + batch.id} disabled={!study || busy} onChange={event => {
+          const choice = event.target.value
+          if (choice === 'new') setSetup(true)
+          else if (choice === 'delete') setPendingDelete(batch)
+          else void commit(current => ({ ...current, activeBatchId: choice.slice('batch:'.length) })).then(ok => { if (ok) setSetup(false) })
+        }}>
+          {study?.batches.map(item => <option key={item.id} value={'batch:' + item.id}>{item.name}</option>)}
+          <option value="new">{tx('新建批次', 'New batch')}</option>
+          {batch && !setup && <option value="delete">{tx('删除当前批次…', 'Delete current batch…')}</option>}
+        </select></label>
       </div>
-      {status && <p role="status">{status}</p>}
-      {batch && <div className={css.actions}><label>{tx('继续批次', 'Resume batch')} <select value={batch.id} disabled={busy} onChange={event => {
-        const id = event.target.value
-        void commit(current => ({ ...current, activeBatchId: id })).then(ok => { if (ok) setSetup(false) })
-      }}>{study?.batches.map(item => <option key={item.id} value={item.id}>{item.name} · {item.words.length}</option>)}</select></label>
-        <Button variant="outline" disabled={busy} onClick={() => {
-          if (!window.confirm(tx('删除这个批次及其全部轮次？', 'Delete this batch and all of its rounds?'))) return
-          void commit(current => {
-            const batches = current.batches.filter(item => item.id !== batch.id)
-            return { batches, activeBatchId: batches[0]?.id ?? null }
-          })
-        }}>{tx('删除批次', 'Delete batch')}</Button>
-      </div>}
+      {!setup && batch && <p className={css.progress} aria-live="polite">
+        <span>{tx(`第 ${batch.rounds.length} 轮`, `Round ${batch.rounds.length}`)}</span>
+        <span>{tx(`已筛选 ${screened}/${total}`, `Screened ${screened}/${total}`)}</span>
+        <span>{tx(`已背 ${learned}/${selected}`, `Learned ${learned}/${selected}`)}</span>
+      </p>}
     </header>
+    <div className={css.panel}>
+    {status && <p className={css.group} role="alert">{status}</p>}
     {study && (setup || !batch) && <section className={css.group}>
       <h2>{tx('划定词汇范围', 'Choose words')}</h2>
       <label>{tx('主词表', 'Main word list')} <select value={include} onChange={event => setInclude(event.target.value as typeof include)}>
@@ -193,12 +190,7 @@ export function VocabularyStudyPanel() {
       <div className={css.actions}><Button variant="primary" disabled={busy || !words.length} onClick={() => void createBatch()}>{tx('打乱顺序并开始筛选', 'Shuffle and start screening')}</Button> <span>{tx(`${words.length} 个词`, `${words.length} words`)}</span></div>
     </section>}
     {!setup && batch && round && <section className={css.group}>
-      <h2>{batch.name}</h2>
-      <p aria-live="polite">{tx(`第 ${batch.rounds.length} 轮 · 已筛 ${screened}/${total} · 选背 ${selected} · 已背 ${learned}/${selected}`, `Round ${batch.rounds.length} · Screened ${screened}/${total} · Selected ${selected} · Learned ${learned}/${selected}`)}</p>
-      <div className={css.actions}>{(['screen', 'learn', 'all'] as const).map((item, i) =>
-        <Button key={item} variant="outline" disabled={busy || (item === 'learn' && !round.started)} aria-pressed={view === item} onClick={() => editRound(stage => { stage.view = item })}>
-          {[tx('筛选', 'Screen'), tx('背诵', 'Study'), tx('整批词表', 'All words')][i]}
-        </Button>)}</div>
+      {view === 'learn' && !round.started && screened < total && <p>{tx('完成筛选后即可开始本轮背诵。', 'Finish screening to start this round.')}</p>}
       {view === 'screen' ? <article className={css.word}>
         <p>{screenIndex + 1} / {total}</p>
         <WordDetails word={batch.words[screenIndex].word} />
@@ -212,7 +204,7 @@ export function VocabularyStudyPanel() {
         {rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(({word, i}) => <article className={css.word} key={i}>
           <WordDetails word={word} />
           {batch.rounds.some(stage => stage.learned[i]) && <div>{tx('背过轮次', 'Learned in rounds')} · {batch.rounds.flatMap((stage, j) => stage.learned[i] ? [j + 1] : []).join(', ')}</div>}
-          {view === 'learn' && !round.complete && <Button size="sm" variant="outline" disabled={busy} aria-pressed={!!round.learned[i]} onClick={() => editRound(stage => {
+          {view === 'learn' && round.started && !round.complete && <Button size="sm" variant="outline" disabled={busy} aria-pressed={!!round.learned[i]} onClick={() => editRound(stage => {
             if (stage.complete || stage.screened[i] !== 'learn') return
             if (stage.learned[i]) delete stage.learned[i]
             else stage.learned[i] = true
@@ -231,5 +223,13 @@ export function VocabularyStudyPanel() {
         {round.complete && <Button variant="primary" disabled={busy} onClick={() => editRound((stage, item) => { if (stage.complete) item.rounds.push(newRound()) })}>{tx('开始下一轮筛选', 'Start next round')}</Button>}
       </div>
     </section>}
+    </div>
+    {pendingDelete && <Modal open title={tx('删除批次', 'Delete batch')} closeLabel={tx('关闭', 'Close')} onClose={() => { if (!busy) setPendingDelete(undefined) }} footer={<>
+      <Button variant="outline" disabled={busy} onClick={() => setPendingDelete(undefined)}>{tx('取消', 'Cancel')}</Button>
+      <Button disabled={busy} onClick={() => void deleteBatch(pendingDelete.id)}>{tx('确认删除', 'Confirm deletion')}</Button>
+    </>}>
+      {tx(`删除「${pendingDelete.name}」及该批次的全部轮次和背词进度？`, `Delete “${pendingDelete.name}” and all of its rounds and progress?`)}
+      {status && <p role="alert">{status}</p>}
+    </Modal>}
   </main>
 }

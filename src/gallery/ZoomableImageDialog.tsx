@@ -27,6 +27,7 @@ export interface ZoomableImageDialogProps {
   onNext?: () => void
   onClose: () => void
   headerAction?: ReactNode
+  inline?: { leading: ReactNode; manageLabel: string }
   labels: { close: string; prev?: string; next?: string; dialog: string }
 }
 
@@ -34,8 +35,10 @@ type Nd = { x: number; y: number }
 
 export function ZoomableImageDialog(props: ZoomableImageDialogProps) {
   const { inverted, mediaClass } = useMediaInversion()
-  const { src, alt = '', resetKey, index, count, onPrev, onNext, onClose, headerAction, labels } = props
-  useBackTarget(true, onClose)
+  const { src, alt = '', resetKey, index, count, onPrev, onNext, onClose, headerAction, labels, inline } = props
+  const embedded = !!inline
+  useBackTarget(true, onClose, embedded ? 5 : 50)
+  const viewerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement | null>(null)
   // Two separate refs: openerRef remembers the element that opened the viewer
   // (thumbnail / draft image / PDF page); closeRef targets the close button.
@@ -117,9 +120,10 @@ export function ZoomableImageDialog(props: ZoomableImageDialogProps) {
   // initial focus into the dialog (the close button) so the background opener
   // never keeps focus while the modal is open.
   useLayoutEffect(() => {
+    if (embedded) return
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     closeRef.current?.focus()
-  }, [])
+  }, [embedded])
 
   // Keyboard while open; on close, restore focus to the captured opener.
   // All callbacks go through refs so this effect registers exactly once — a
@@ -133,6 +137,8 @@ export function ZoomableImageDialog(props: ZoomableImageDialogProps) {
   const showZoomHudRef = useRef(showZoomHud); showZoomHudRef.current = showZoomHud
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (embedded && (e.defaultPrevented || !(e.target instanceof HTMLElement) ||
+        !viewerRef.current?.contains(e.target) || e.target.closest('select, input, textarea, [contenteditable="true"]'))) return
       if (e.key === 'Escape') { onCloseRef.current(); return }
       if (e.key === '+' || e.key === '=') { e.preventDefault(); bumpRef.current(1.25); showZoomHudRef.current() }
       else if (e.key === '-') { e.preventDefault(); bumpRef.current(1 / 1.25); showZoomHudRef.current() }
@@ -142,7 +148,7 @@ export function ZoomableImageDialog(props: ZoomableImageDialogProps) {
     }
     window.addEventListener('keydown', onKey)
     return () => { window.removeEventListener('keydown', onKey); openerRef.current?.focus() }
-  }, [])
+  }, [embedded])
 
   useEffect(() => {
     const el = stageRef.current
@@ -227,7 +233,7 @@ export function ZoomableImageDialog(props: ZoomableImageDialogProps) {
   const onStageClick = (e: React.MouseEvent) => {
     e.stopPropagation()
     if (lastMovedRef.current > 4) return
-    if ((e.target as HTMLElement) !== stageRef.current) return
+    if (embedded || e.target !== stageRef.current) return
     onClose()
   }
 
@@ -237,12 +243,25 @@ export function ZoomableImageDialog(props: ZoomableImageDialogProps) {
   const percent = Math.round(scale * 100)
   const hasNav = count !== undefined && count > 1
 
-  return createPortal(
-    <div className={css.backdrop} role="dialog" aria-modal="true" aria-label={labels.dialog}>
+  const tools = <>
+    {src && <>
+      <MediaInvertButton pressed={inverted} className={css.ctrl} />
+      <MediaRotateButton className={css.ctrl} onRotate={props.onRotate ?? (() => setImageRotation(angle => (angle + 90) % 360))} />
+    </>}
+    {headerAction}
+  </>
+  const content = (
+    <div ref={viewerRef} className={embedded ? css.inline : css.backdrop} role={embedded ? undefined : 'dialog'} aria-modal={embedded ? undefined : true} aria-label={embedded ? undefined : labels.dialog}>
+      {inline && <div className={css.inlineToolbar}>{inline.leading}{tools}
+        <button type="button" className={css.ctrl} onClick={onClose}>{inline.manageLabel}</button>
+      </div>}
+      <div className={css.viewBody}>
       <div
         ref={stageRef}
         className={css.stage}
         data-testid="viewer-stage"
+        tabIndex={embedded ? 0 : undefined}
+        aria-label={embedded ? labels.dialog : undefined}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -267,15 +286,12 @@ export function ZoomableImageDialog(props: ZoomableImageDialogProps) {
           </div>
         </div>
       )}
-      <div className={css.headerActions}>
-        {src && <>
-          <MediaInvertButton pressed={inverted} className={css.ctrl} />
-          <MediaRotateButton className={css.ctrl} onRotate={props.onRotate ?? (() => setImageRotation(angle => (angle + 90) % 360))} />
-        </>}
-        {headerAction}
+      {!embedded && <div className={css.headerActions}>
+        {tools}
         <button ref={closeRef} type="button" className={css.close} aria-label={labels.close} onClick={onClose}>✕</button>
+      </div>}
       </div>
-    </div>,
-    document.body,
+    </div>
   )
+  return embedded ? content : createPortal(content, document.body)
 }

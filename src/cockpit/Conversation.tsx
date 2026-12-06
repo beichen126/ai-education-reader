@@ -65,6 +65,7 @@ import { useReadingPosition } from './use-reading-position'
 const PdfPanel = lazy(() => import('../pdf/PdfPanel').then(module => ({ default: module.PdfPanel })))
 const DocumentContextPicker = lazy(() => import('../documents/DocumentContextPicker').then(module => ({ default: module.DocumentContextPicker })))
 const VocabularyStudyPanel = lazy(() => import('../vocabulary/VocabularyStudyPanel').then(module => ({ default: module.VocabularyStudyPanel })))
+const ReadingGallery = lazy(() => import('../gallery/Gallery').then(module => ({ default: module.ReadingGallery })))
 
 const features = [
   { id: 'chat', zh: '对话', en: 'Chat' },
@@ -80,6 +81,8 @@ export function Conversation() {
   const session = useSessions(s => s.byId[s.current || ''])
   const projects = useProjects()
   const projectId = projects.find(project => project.id === session?.projectId && project.archivedAt === undefined)?.id
+  const navigation = useLayoutStore(s => s.projectNavigation)
+  const readingProjectId = navigation.view === 'project' ? navigation.projectId : undefined
   const focusMessage = useSessions(s => s.focusMessage)
   // Local subscription access never requires a browser API key; readiness is
   // checked before accepting a message, not inferred from the DeepSeek key.
@@ -232,7 +235,7 @@ export function Conversation() {
       </div>}
       {chatVisible && visibleSendError && !busy && <div className={css.errorBanner} role="alert" aria-live="assertive">{localizedErrorText(visibleSendError, 'Unable to send the message. Try again.')}</div>}
       {chatVisible && forkError && <div className={css.errorBanner} role="alert">{forkError}</div>}
-      {session && promptPath && (<BranchBar
+      {feature.id !== 'reading' && feature.id !== 'vocabulary' && session && promptPath && (<BranchBar
         leadingControl={<>{mobileNavigation}{featurePicker}</>}
         chatVisible={chatVisible}
         trailingControl={<FullscreenButton />}
@@ -247,9 +250,15 @@ export function Conversation() {
         onChanged={() => void branchChat.refresh()}
         onModeChanged={async () => { await sessionsActions.reload(session.id); await branchChat.refresh() }}
       />)}
-      {(!session || !promptPath) && <div className={css.emptyHeader}>{mobileNavigation}{featurePicker}<FullscreenButton /></div>}
-      {feature.id === 'vocabulary' && <Suspense fallback={<p role="status">{tx('正在打开背词…', 'Opening vocabulary…')}</p>}><VocabularyStudyPanel /></Suspense>}
-      {!chatVisible && feature.id !== 'vocabulary' && <main className={css.emptyHero} data-testid="feature-placeholder" aria-label={tx(feature.zh, feature.en)}>
+      {feature.id !== 'reading' && feature.id !== 'vocabulary' && (!session || !promptPath) && <div className={css.emptyHeader}>{mobileNavigation}{featurePicker}<FullscreenButton /></div>}
+      {feature.id === 'reading' && <Suspense fallback={<div className={css.emptyHeader}>{mobileNavigation}{featurePicker}</div>}>
+        <ReadingGallery key={JSON.stringify([readingProjectId, session?.id])} projectId={readingProjectId} conversationId={session?.id}
+          leading={<>{mobileNavigation}{featurePicker}</>} onReturnToChat={() => setFeature(features[0])} />
+      </Suspense>}
+      {feature.id === 'vocabulary' && <Suspense fallback={<div className={css.emptyHeader}>{mobileNavigation}{featurePicker}</div>}>
+        <VocabularyStudyPanel leading={<>{mobileNavigation}{featurePicker}</>} />
+      </Suspense>}
+      {feature.id === 'companion' && <main className={css.emptyHero} data-testid="feature-placeholder" aria-label={tx(feature.zh, feature.en)}>
         <h1>{tx(feature.zh, feature.en)}</h1>
         <p>{tx('功能尚未开放。', 'Coming later.')}</p>
       </main>}

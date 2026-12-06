@@ -17,6 +17,7 @@ export type VocabularyStudy = { activeBatchId: string | null; batches: StudyBatc
 export const VOCABULARY_STUDY_KEY = 'vocabularyStudy'
 const EXPORT_FORMAT = 'vocab-article-reader.personal-study'
 const emptyStudy: VocabularyStudy = { activeBatchId: null, batches: [] }
+const listeners = new Set<(study: VocabularyStudy) => void>()
 export const newRound = (): StudyRound => ({ screened: {}, learned: {}, view: 'screen', pages: {}, complete: false })
 export const normalizeWord = (word: string) => word.normalize('NFKC').trim().toLowerCase().replaceAll('’', "'")
 
@@ -38,7 +39,7 @@ function parseRound(value: unknown, wordCount: number): StudyRound {
   }
   result.complete = value.complete === true
   result.started = value.started === true || result.complete || Object.keys(result.learned).length > 0
-  result.view = value.view === 'all' || (value.view === 'learn' && result.started) ? value.view : 'screen'
+  result.view = value.view === 'all' || value.view === 'learn' ? value.view : 'screen'
   if (typeof value.screenIndex === 'number' && validIndex(String(value.screenIndex))) result.screenIndex = value.screenIndex
   if (object(value.pages)) for (const key of ['learn', 'all'] as const) {
     const page = value.pages[key]
@@ -103,5 +104,25 @@ export async function loadVocabularyStudy(): Promise<VocabularyStudy> {
 export async function updateVocabularyStudy(change: (study: VocabularyStudy) => VocabularyStudy): Promise<VocabularyStudy> {
   const row = await idbUpdateOrInsert('settings', VOCABULARY_STUDY_KEY, { key: VOCABULARY_STUDY_KEY, value: emptyStudy },
     current => ({ key: VOCABULARY_STUDY_KEY, value: change(current.value) }))
+  listeners.forEach(listener => listener(row.value))
   return row.value
+}
+
+export function subscribeVocabularyStudy(listener: (study: VocabularyStudy) => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+export async function importVocabularyStudy(incoming: VocabularyStudy): Promise<number> {
+  let count = 0
+  await updateVocabularyStudy(current => {
+    const oldIds = new Set(current.batches.map(item => item.id))
+    const added = incoming.batches.filter(item => !oldIds.has(item.id))
+    count = added.length
+    return {
+      activeBatchId: added.find(item => item.id === incoming.activeBatchId)?.id ?? added[0]?.id ?? current.activeBatchId,
+      batches: [...added, ...current.batches],
+    }
+  })
+  return count
 }

@@ -68,6 +68,7 @@ const CORE_E2E = [
   'e2e-code-annotation',
   'e2e-branching',
   'e2e-vocabulary-study',
+  'e2e-reading-gallery',
   'e2e-prompt-context',
   'e2e-prompt-keyboard',
   'e2e-prompt-manager',

@@ -1,4 +1,10 @@
 .overlay { position: fixed; inset: 0; z-index: 1400; display: flex; flex-direction: column; min-width: 0; background: var(--dsw-alias-bg-base); }
+.reading { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.readingListToolbar { display: flex; align-items: center; gap: 4px; padding: 4px 6px; }
+.readingViewer, .readingImageSurface { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.readingViewer:has(.readingOcrHost > *) .readingImageSurface { visibility: hidden; }
+.readingOcrHost { position: absolute; inset: 0; }
+.readingOcrHost:empty { display: none; }
 .head { flex: 0 0 auto; border-bottom: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-base); }
 .headInner { box-sizing: border-box; width: 100%; max-width: 1680px; min-height: 58px; margin: 0 auto; padding: 10px clamp(16px, 2.2vw, 32px); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .headActions { display: flex; gap: 8px; flex-shrink: 0; }

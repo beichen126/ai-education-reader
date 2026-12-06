@@ -1,5 +1,12 @@
 /* Unified zoomable image viewer */
 .backdrop { position: fixed; inset: 0; z-index: 2000; background: rgba(10,10,12,0.92); }
+.inline { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.inlineToolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
+.inlineToolbar > button { min-width: 0; min-height: 40px; padding: 4px 7px; color: var(--dsw-alias-label-primary); border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); font-size: 13px; white-space: nowrap; }
+.inlineToolbar > button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.inline .viewBody { flex: 1; min-height: 0; background: #0a0a0c; }
+.viewBody { position: relative; height: 100%; }
+.inline .viewBody:has(.topbar) .stage { bottom: 76px; }
 .stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: none; cursor: grab; }
 .stage:active { cursor: grabbing; }
 .image { display: block; max-width: none; max-height: none; user-select: none; -webkit-user-drag: none; }

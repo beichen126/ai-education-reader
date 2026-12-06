@@ -20,6 +20,8 @@ import { requestStoragePersist } from '../storage/binary-store'
 import { deriveDataSafetyStatus, getLastBackupRecord, recordBackupCompleted, type LastBackupRecord } from '../storage/data-safety'
 import { inspectApiSetup } from '../api/api-setup'
 import { releaseAllPreviews } from '../engine/attachment-service'
+import { downloadJson } from '../export/download'
+import { importVocabularyStudy, loadVocabularyStudy, makeStudyExport, readStudyExport } from '../vocabulary/study-data'
 import css from './cockpit.module.css'
 
 export const APP_NAME = 'AI Education Reader'
@@ -156,6 +158,23 @@ export function SettingsDialog() {
   const onExportMd = () => currentConv ? setBusyMsg(() => exportConversationMd(currentConv.id), tx('已导出当前会话 Markdown', 'Current chat exported as Markdown')) : setMsg(tx('当前没有会话可导出', 'There is no chat to export'))
   const onExportMarked = () => currentConv ? setBusyMsg(() => exportMarkedOnlyMd(currentConv.id), tx('已导出仅标记内容', 'Marked content exported')) : setMsg(tx('当前没有会话可导出', 'There is no chat to export'))
   const onExportBundle = () => currentConv ? setBusyMsg(() => exportConversationBundle(currentConv.id), tx('已导出 Markdown + 图片 ZIP', 'Markdown + images ZIP exported')) : setMsg(tx('当前没有会话可导出', 'There is no chat to export'))
+  const vocabularyFile = useRef<HTMLInputElement>(null)
+  const [vocabularyStatus, setVocabularyStatus] = useState('')
+  const transferVocabulary = async (transfer: () => Promise<string>) => {
+    setBusy(true)
+    setVocabularyStatus('')
+    try { setVocabularyStatus(await transfer()) }
+    catch (error) { setVocabularyStatus(localizedErrorText(error, 'Could not transfer vocabulary data.')) }
+    finally { setBusy(false) }
+  }
+  const onImportVocabulary = async (file: File | undefined) => {
+    if (!file) return
+    await transferVocabulary(async () => {
+      if (file.size > 32 * 1024 * 1024) throw new Error(tx('背词文件超过 32 MB。', 'Study file exceeds 32 MB.'))
+      const count = await importVocabularyStudy(readStudyExport(JSON.parse(await file.text())))
+      return tx(`已导入 ${count} 个批次。已有批次保留本地进度。`, `Imported ${count} batches. Existing progress was kept.`)
+    })
+  }
   const onImportFile = (file: File | undefined) => {
     if (!file) return
     setPendingImport(file)
@@ -324,6 +343,22 @@ export function SettingsDialog() {
       </div>
       </section>
       <section id="settings-section-security" role="tabpanel" aria-labelledby="settings-tab-security" hidden={section!=='security'} className={css.settingsSection}>
+      <div className={css.exportSection}>
+        <div className={css.exportTitle}>{tx('背词数据', 'Vocabulary data')}</div>
+        <div className={css.exportRow}>
+          <Button variant="outline" disabled={busy} onClick={() => vocabularyFile.current?.click()}>{tx('导入背词数据', 'Import study data')}</Button>
+          <Button variant="outline" disabled={busy} onClick={() => void transferVocabulary(async () => {
+            downloadJson('vocab-study.json', makeStudyExport(await loadVocabularyStudy()))
+            return tx('已导出背词数据。', 'Vocabulary data exported.')
+          })}>{tx('导出背词数据', 'Export study data')}</Button>
+          <input ref={vocabularyFile} data-testid="vocabulary-import-file" type="file" accept=".json,application/json" hidden disabled={busy} onChange={event => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            void onImportVocabulary(file)
+          }} />
+        </div>
+        {vocabularyStatus && <div className={css.settingsHint} role="status">{vocabularyStatus}</div>}
+      </div>
       <div className={css.exportSection}>
         <div className={css.exportTitle}>{tx('数据与导出', 'Data and migration')}</div>
         <div className={css.exportRow}>

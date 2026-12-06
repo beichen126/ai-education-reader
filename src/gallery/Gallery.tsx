@@ -2,9 +2,9 @@ import { useProjects, updateProject } from '../projects/project-store'
 import { ProjectMaterialImport } from '../projects/ProjectMaterialImport'
 import { ensureProjectImageOcr } from '../projects/project-materials'
 import { flushAllDrafts, getDraft, replaceDraftImageSelection } from '../engine/draft-store'
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { useSessions } from '../engine/sessions-store'
-import { useGallery, galleryActions } from './gallery-store'
+import { useGallery, galleryActions, type GalleryState, type GalleryView } from './gallery-store'
 import { useAttachmentPreview, useLazyAttachmentPreview } from '../engine/use-attachment-preview'
 import { MediaInvertButton, useMediaInversion } from '../dsh/MediaInversion'
 import { ZoomableImageDialog } from './ZoomableImageDialog'
@@ -20,12 +20,36 @@ import { Modal, Button } from '../dsh/primitives'
 import { timestamp, type YoutubeTranscript } from '../youtube/transcript'
 import { useBranchChat } from '../cockpit/use-branch-chat'
 import { branchThreadKey, useDraftImageIds, useDraftMaterialModes } from '../engine/draft-store'
-import { useAttachmentMetas } from '../engine/use-attachment-metas'
+import { useAttachmentMetaState } from '../engine/use-attachment-metas'
 import { useDialogFocus } from '../engine/use-dialog-focus'
 
 export function Gallery() {
+  const state = useGallery(value => value)
+  return <GalleryContent state={state} openViewer={galleryActions.openViewer} showList={galleryActions.showList} />
+}
+
+export function ReadingGallery({ conversationId, projectId, leading, onReturnToChat }: {
+  conversationId?: string
+  projectId?: string
+  leading: ReactNode
+  onReturnToChat: () => void
+}) {
+  const [position, setPosition] = useState<{ view: GalleryView; index: number }>({ view: 'viewer', index: 0 })
+  return <GalleryContent
+    state={{ ...position, open: true, convId: conversationId, projectId }}
+    reading={{ leading, onReturnToChat }}
+    openViewer={index => setPosition({ view: 'viewer', index })}
+    showList={() => setPosition(previous => ({ ...previous, view: 'list' }))}
+  />
+}
+
+function GalleryContent({ state: g, reading, openViewer, showList }: {
+  state: GalleryState
+  reading?: { leading: ReactNode; onReturnToChat: () => void }
+  openViewer: (index: number) => void
+  showList: () => void
+}) {
   const { inverted, mediaClass } = useMediaInversion()
-  const g = useGallery(x => x)
   const dialogRef = useRef<HTMLDivElement>(null)
   const conv = useSessions(s => s.byId[s.current || ''])
   const projects = useProjects()
@@ -53,11 +77,11 @@ export function Gallery() {
   const sharedIds = project?.attachmentIds
   const showChat = !project || (ownedChat && ready)
   const attachmentIds = useMemo(() => [...new Set([...(sharedIds ?? []), ...(showChat ? [...sent, ...draftIds] : [])])], [sharedIds, showChat, sent, draftIds])
-  const metas = useAttachmentMetas(attachmentIds)
+  const { metas, pending } = useAttachmentMetaState(attachmentIds)
   const transcriptById = new Map(metas.flatMap(meta => meta.transcript ? [[meta.id, meta.transcript] as const] : []))
   const metaById = new Map(metas.map(meta => [meta.id, meta]))
   const shared = new Set(sharedIds)
-  const imageIds = (project ? attachmentIds : sent).filter(id => !transcriptById.has(id))
+  const imageIds = (project || reading ? attachmentIds : sent).filter(id => !transcriptById.has(id) && (!reading || metaById.has(id)))
   const projectImageIds = imageIds.filter(id => shared.has(id))
   const conversationImageIds = imageIds.filter(id => !shared.has(id))
   function endSelection() {
@@ -156,7 +180,7 @@ export function Gallery() {
           if (!controller.signal.aborted) updateOcrAvailability(id, true)
         }
       }
-      if (controller.signal.aborted || !galleryActions.isOpenFor(convId, project?.id)) return
+      if (controller.signal.aborted || (!reading && !galleryActions.isOpenFor(convId, project?.id))) return
       addToDraft(chosenIds, sendMode)
       endSelection()
     } catch (error) {
@@ -200,7 +224,7 @@ export function Gallery() {
     const chosen = selection ? selection.has(id) : draftIds.includes(id)
     const label = source ? tx('第 ' + source.pageNumber + ' 页', 'Page ' + source.pageNumber) : name || tx('正在读取资料…', 'Loading material…')
     return <article key={id} className={css.projectCard} data-project-material={id} data-selected={chosen || undefined} data-used={sent.includes(id) || undefined}>
-    <Thumb id={id} index={imageIds.indexOf(id)} showIndex={false} mediaClass={mediaClass}
+    <Thumb id={id} index={imageIds.indexOf(id)} openViewer={openViewer} showIndex={false} mediaClass={mediaClass}
       selection={selection ? { label, chosen, continuous, onClick: () => selectItem(id), onPointerDown: event => startDrag(event, id), onPointerMove: moveDrag, onPointerUp: finishDrag, onPointerCancel: finishDrag } : undefined} />
     <div className={css.materialDetails}>
       <div className={css.materialCaption}>
@@ -219,7 +243,7 @@ export function Gallery() {
     const transcript = transcriptById.get(id)
     return transcript ? [{ id, transcript }] : []
   })
-  useEffect(() => { if (g.open && g.convId !== convId) galleryActions.close() }, [g.open, g.convId, convId])
+  useEffect(() => { if (!reading && g.open && g.convId !== convId) galleryActions.close() }, [reading, g.open, g.convId, convId])
   useEffect(() => {
     setProjectError('')
     setNotice('')
@@ -233,24 +257,36 @@ export function Gallery() {
     if (selection) endSelection()
     else galleryActions.close()
   }
-  useBackTarget(g.open, g.view === 'list' ? backFromList : galleryActions.close, 10)
-  useDialogFocus(dialogRef, g.open && g.convId === convId && g.view === 'list', backFromList)
+  useBackTarget(!reading && g.open, g.view === 'list' ? backFromList : galleryActions.close, 10)
+  useDialogFocus(dialogRef, !reading && g.open && g.convId === convId && g.view === 'list', backFromList)
   if (!g.open || g.convId !== convId) return null
   const count = imageIds.length
+  const loading = (!project && !!conv && !ready) || (!!reading && pending)
+  const viewing = !loading && g.view === 'viewer' && count > 0
+  const viewer = viewing ? <GalleryViewer imageIds={imageIds}
+    index={clampIndex(g.attachmentId ? imageIds.indexOf(g.attachmentId) : g.index, count)}
+    openViewer={openViewer} materialAction={id => shared.has(id) ? addAction(id) : null}
+    onOcrUpdate={updateOcrAvailability} onClose={g.fromChat ? galleryActions.close : showList} reading={reading}
+    allowDraft={!reading || !project || ownedChat}
+  /> : null
+  const galleryLabel = project ? tx('项目资料', 'Project materials') : tx('图片资料', 'Image materials')
+  if (reading && viewer) return <main className={css.reading} aria-label={tx('阅读', 'Reading')} data-testid="reading-gallery">{viewer}</main>
+  const listView = g.view === 'list' || !!reading
   return (
-    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={project ? tx('项目资料', 'Project materials') : tx('图片资料', 'Image materials')} className={css.overlay} data-testid="gallery">
+    <div ref={dialogRef} tabIndex={reading ? undefined : -1} role={reading ? 'main' : 'dialog'} aria-modal={reading ? undefined : true} aria-label={reading ? tx('阅读', 'Reading') : galleryLabel} className={reading ? css.reading : css.overlay} data-testid={reading ? 'reading-gallery' : 'gallery'}>
       <div className={css.head}>
+        {reading && <div className={css.readingListToolbar}>{reading.leading}</div>}
         <div className={css.headInner}>
           <div className={css.heading}>
             <span className={css.title}>{project ? tx('项目资料', 'Project materials') : transcripts.length ? count ? tx('图片与转写稿', 'Images and transcripts') : tx('转写稿', 'Transcripts') : tx('图片', 'Images')}</span>
             {count > 0 && <span className={css.count} data-testid="gallery-count">{tx('共 ' + count + ' 张', count + ' total')}</span>}
           </div>
           <div className={css.headActions}>
-            {count > 0 && g.view === 'list' && <MediaInvertButton pressed={inverted} className={css.closeBtn} />}
-            <button type="button" className={css.closeBtn} onClick={galleryActions.close}>{tx('关闭', 'Close')}</button>
+            {count > 0 && listView && <MediaInvertButton pressed={inverted} className={css.closeBtn} />}
+            {!reading && <button type="button" className={css.closeBtn} onClick={galleryActions.close}>{tx('关闭', 'Close')}</button>}
           </div>
         </div>
-        {project && g.view === 'list' && (selection || !!sharedIds?.length) && (
+        {project && listView && (selection || !!sharedIds?.length) && (
           <div className={css.selectionBar}>
             {selection ? <>
               <span role="status">{tx('已选 ', 'Selected ')}{selection.size}</span>
@@ -270,10 +306,10 @@ export function Gallery() {
             </>}
           </div>
         )}
-        {g.view === 'list' && projectError && <p className={css.materialStatus} role="alert">{projectError}</p>}
-        {g.view === 'list' && notice && <p className={css.materialStatus} role="status">{notice}</p>}
+        {listView && projectError && <p className={css.materialStatus} role="alert">{projectError}</p>}
+        {listView && notice && <p className={css.materialStatus} role="status">{notice}</p>}
       </div>
-      {(!project && conv && !ready) ? <div className={css.empty} role="status">{tx('正在读取图片资料…', 'Loading images…')}</div> :
+      {loading ? <div className={css.empty} role="status">{tx('正在读取图片资料…', 'Loading images…')}</div> :
         !project && count === 0 && !transcripts.length ? <div className={css.empty}>{tx('当前会话暂无图片或转写稿', 'No images or transcripts in this chat')}</div> :
         g.view === 'list' || !count ? (
           <div className={css.galleryScroll}>
@@ -295,12 +331,10 @@ export function Gallery() {
             {project && (conversationImageIds.length > 0 || transcripts.some(item => !shared.has(item.id))) && <h2 className={css.projectSectionHeader}>{tx('本会话附件', 'Chat attachments')}</h2>}
             {transcripts.some(item => !shared.has(item.id)) && <div className={css.transcriptList}>{transcripts.filter(item => !shared.has(item.id)).map(({ id, transcript }) => <TranscriptCard key={id} transcript={transcript} />)}</div>}
             {conversationImageIds.length > 0 && <div className={css.grid} data-testid="gallery-grid" aria-label={tx('当前会话图片，共 ' + count + ' 张', count + ' images in this chat')}>
-              {conversationImageIds.map(id => <Thumb key={id} id={id} index={imageIds.indexOf(id)} mediaClass={mediaClass} />)}
+              {conversationImageIds.map(id => <Thumb key={id} id={id} index={imageIds.indexOf(id)} openViewer={openViewer} mediaClass={mediaClass} />)}
             </div>}
           </div>
-        ) : (
-          <GalleryViewer imageIds={imageIds} index={clampIndex(g.attachmentId ? imageIds.indexOf(g.attachmentId) : g.index, count)} materialAction={id => shared.has(id) ? addAction(id) : null} onOcrUpdate={updateOcrAvailability} onClose={g.fromChat ? galleryActions.close : galleryActions.showList} />
-        )}
+        ) : viewer}
       {confirm && <Modal open rootClassName={css.projectModal} title={confirm === 'delete' ? tx('从项目删除资料', 'Remove project materials') : tx('识别所选图片', 'Recognize selected images')} closeLabel={tx('取消', 'Cancel')} onClose={() => setConfirm(undefined)} footer={<>
         <Button variant="outline" onClick={() => setConfirm(undefined)}>{tx('取消', 'Cancel')}</Button>
         <Button onClick={() => void (confirm === 'delete' ? deleteSelected() : applySelection(true))}>{confirm === 'delete' ? tx('确认删除', 'Remove selected') : tx('识别并加入草稿', 'Recognize and add to draft')}</Button>
@@ -319,36 +353,55 @@ type ThumbnailSelection = {
   onPointerUp: (event: PointerEvent<HTMLButtonElement>) => void
   onPointerCancel: (event: PointerEvent<HTMLButtonElement>) => void
 }
-function Thumb({ id, index, showIndex = true, selection, mediaClass }: { id: string; index: number; showIndex?: boolean; selection?: ThumbnailSelection; mediaClass?: string }) {
+function Thumb({ id, index, openViewer, showIndex = true, selection, mediaClass }: { id: string; index: number; openViewer: (index: number) => void; showIndex?: boolean; selection?: ThumbnailSelection; mediaClass?: string }) {
   const { ref, url, error } = useLazyAttachmentPreview(id)
   return (
     <button ref={ref} type="button" className={css.thumb} data-testid="gallery-thumbnail" data-continuous={selection?.continuous || undefined} aria-pressed={selection?.chosen}
       aria-label={selection ? tx('选择 ', 'Select ') + selection.label : tx('查看第 ' + (index + 1) + ' 张图片', 'View image ' + (index + 1))}
-      onClick={selection?.onClick ?? (() => galleryActions.openViewer(index))} onPointerDown={selection?.onPointerDown} onPointerMove={selection?.onPointerMove} onPointerUp={selection?.onPointerUp} onPointerCancel={selection?.onPointerCancel}>
+      onClick={selection?.onClick ?? (() => openViewer(index))} onPointerDown={selection?.onPointerDown} onPointerMove={selection?.onPointerMove} onPointerUp={selection?.onPointerUp} onPointerCancel={selection?.onPointerCancel}>
       {url ? <img className={mediaClass} src={url} alt="" loading="lazy" decoding="async" draggable={false} /> : <span className={css.missing}>{error ? tx('图片已丢失', 'Image missing') : '…'}</span>}
       {selection && <span className={css.selectionMark} aria-hidden="true">{selection.chosen ? '✓' : ''}</span>}
       {showIndex && <span className={css.index} aria-hidden="true">{index + 1}</span>}
     </button>
   )
 }
-function GalleryViewer({ imageIds, index, materialAction, onOcrUpdate, onClose }: { imageIds: string[]; index: number; materialAction: (id: string) => React.ReactNode; onOcrUpdate: (id: string, available: boolean) => void; onClose: () => void }) {
+function GalleryViewer({ imageIds, index, openViewer, materialAction, onOcrUpdate, onClose, reading, allowDraft }: {
+  imageIds: string[]
+  index: number
+  openViewer: (index: number) => void
+  materialAction: (id: string) => ReactNode
+  onOcrUpdate: (id: string, available: boolean) => void
+  onClose: () => void
+  allowDraft: boolean
+  reading?: { leading: ReactNode; onReturnToChat: () => void }
+}) {
   const id = imageIds[index]
   const { url } = useAttachmentPreview(id)
+  const [ocrTarget, setOcrTarget] = useState<HTMLDivElement | null>(null)
   const count = imageIds.length
-  return (
+  const viewer = (
     <ZoomableImageDialog
       src={url}
       alt=""
       resetKey={id}
       index={index}
       count={count}
-      onPrev={() => galleryActions.goto(clampIndex(index - 1, count))}
-      onNext={() => galleryActions.goto(clampIndex(index + 1, count))}
+      onPrev={() => openViewer(clampIndex(index - 1, count))}
+      onNext={() => openViewer(clampIndex(index + 1, count))}
       onClose={onClose}
-      headerAction={<>{materialAction(id)}<AttachmentPageOcr key={id} attachmentId={id} onUpdate={result => onOcrUpdate(id, !!result)} /></>}
+      inline={reading && { leading: reading.leading, manageLabel: tx('管理', 'Manage') }}
+      headerAction={<>{!reading && materialAction(id)}{(!reading || ocrTarget) &&
+        <AttachmentPageOcr key={id} attachmentId={id} inlineTarget={ocrTarget ?? undefined} allowDraft={allowDraft}
+          onAddedToDraft={reading?.onReturnToChat} onUpdate={result => onOcrUpdate(id, !!result)} />}
+      </>}
       labels={{ close: tx('关闭', 'Close'), prev: tx('上一张', 'Previous'), next: tx('下一张', 'Next'), dialog: tx('图片大图查看', 'Image viewer') }}
     />
   )
+  if (!reading) return viewer
+  return <div className={css.readingViewer}>
+    <div className={css.readingImageSurface}>{viewer}</div>
+    <div className={css.readingOcrHost} ref={setOcrTarget} />
+  </div>
 }
 
 function TranscriptCard({ transcript }: { transcript: YoutubeTranscript }) {

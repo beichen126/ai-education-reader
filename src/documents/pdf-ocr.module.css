@@ -26,6 +26,14 @@
 .status{margin:6px 0;font-size:13px;line-height:1.45}
 .slideToggle{display:none}
 .overlay{z-index:2600;padding:8px}
+.fullPage{height:100%;min-height:0;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary)}
+.fullPageHeader{display:flex;align-items:center;gap:12px;padding:6px 12px;border-bottom:1px solid var(--dsw-alias-border-l2)}
+.fullPageHeader button{min-height:40px}
+.fullPageHeader h2{margin:0;font-size:15px;font-weight:600}
+.fullPageContent{flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto}
+.fullPageContent .result{flex:1;min-height:0;height:auto;border:0;border-radius:0;padding:clamp(12px,3vw,24px) max(12px,calc((100% - 50rem) / 2));}
+.fullPageContent > :is(.profile,.status){margin-inline:12px}
+.fullPageContent .resultActions{flex:none;margin:0;padding:6px 12px max(6px,env(safe-area-inset-bottom));border-top:1px solid var(--dsw-alias-border-l2)}
 
 @media (pointer:coarse){.slideToggle{display:inline-flex;white-space:nowrap;padding-inline:8px}.insert,.slideToggle{min-height:40px}}
 @media (max-width:350px){.resultActions .insert{padding-inline:8px}.more summary{width:36px}}
