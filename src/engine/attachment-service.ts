@@ -1,4 +1,5 @@
 import { PROJECTS_KEY, readProjectRecords } from '../projects/project-records'
+import { companionImageIds, COMPANION_KEY } from '../companion/store'
 // attachmentService — the single authority for attachment lifecycle. The UI never
 // touches IndexedDB, OPFS, Blob, objectURL, or base64 directly.
 import { newStableId, materialModesFor, type Attachment, type MaterialModes, type PdfAttachmentSource, type StableId } from './types'
@@ -376,7 +377,10 @@ export async function readAttachmentImage(id: StableId): Promise<Blob> {
 }
 
 export async function toDataUrl(id: StableId): Promise<string> {
-  const blob = await readAttachmentImage(id)
+  return imageBlobToDataUrl(await readAttachmentImage(id))
+}
+
+export async function imageBlobToDataUrl(blob: Blob): Promise<string> {
   const buf = await blob.arrayBuffer()
   const bytes = new Uint8Array(buf)
   let bin = ''; const CHUNK = 0x8000
@@ -436,6 +440,7 @@ async function purgeUnusedAttachments(ids?: Iterable<StableId>, cutoff = Infinit
     const settings = txn.objectStore('settings').getAll()
     settings.onsuccess = () => {
       for (const { key, value } of settings.result) {
+        if (key === COMPANION_KEY) for (const id of companionImageIds(value)) live.add(id)
         if (key === PROJECTS_KEY) {
           for (const project of readProjectRecords(value)) for (const id of project.attachmentIds) live.add(id)
         }

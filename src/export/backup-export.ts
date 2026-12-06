@@ -22,7 +22,7 @@ import { validateStudyCard } from '../study-cards/study-card-validation'
 import { STUDY_CARD_PREFERENCES_KEY } from '../study-cards/learning-ui-store'
 import { LAYOUT_PREFERENCES_KEY, normalizeLayoutPreferences } from '../engine/layout-store'
 import { VOCABULARY_STUDY_KEY } from '../vocabulary/study-data'
-import { COMPANION_KEY } from '../companion/store'
+import { companionImageIds, COMPANION_KEY } from '../companion/store'
 import { loadSortPreference } from '../documents/document-sort'
 
 async function blobToBase64(blob: Blob): Promise<string> {
@@ -87,6 +87,8 @@ async function buildBackupData(portable: boolean): Promise<BackupV7 | PortableBa
   const branchDrafts: BackupBranchDraft[] = []
   const activeBranches: BackupActiveBranch[] = []
   const settingsRows = await idbGetAll('settings')
+  const companionWorkspace = settingsRows.find(row => row.key === COMPANION_KEY)?.value
+  for (const id of companionImageIds(companionWorkspace)) seen.add(id)
   const projects = readProjectRecords(settingsRows.find((row: { key: string }) => row.key === PROJECTS_KEY)?.value)
   const projectIds = new Set(projects.map(project => project.id))
   for (const project of projects) for (const id of project.attachmentIds) seen.add(id)
@@ -133,7 +135,7 @@ async function buildBackupData(portable: boolean): Promise<BackupV7 | PortableBa
   const [apiBaseUrl, model, customSystemPrompt, customSystemPromptEnabled, appearance, visionCapability, pdfNavigationMode, uiLanguage, layoutPreferences, productGuideSeenVersion, lastConversationId] = await Promise.all([
     getSetting('apiBaseUrl'), getSetting('model'), getSetting('customSystemPrompt'), getSetting('customSystemPromptEnabled'), getSetting('appearance'), getSetting('visionCapability'), getSetting('pdfNavigationMode'), getSetting('uiLanguage'), getSetting(LAYOUT_PREFERENCES_KEY), getSetting('productGuideSeenVersion'), getSetting('lastConversationId'),
   ])
-  const [vocabularyStudy, companionWorkspace] = await Promise.all([getSetting(VOCABULARY_STUDY_KEY), getSetting(COMPANION_KEY)])
+  const vocabularyStudy = await getSetting(VOCABULARY_STUDY_KEY)
   const settings = {
     apiBaseUrl: (typeof apiBaseUrl === 'string' ? apiBaseUrl : 'https://api.deepseek.com'),
     model: resolveStoredModel(model, apiBaseUrl),

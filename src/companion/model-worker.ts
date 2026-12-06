@@ -10,6 +10,7 @@ type Runner = { (...args: any[]): Promise<any>; dispose(): Promise<void> }
 const createPipeline = pipeline as (task: string, repo: string, options: object) => Promise<Runner>
 let current: { kind: ModelKind; runner: Runner } | undefined
 let queue = Promise.resolve()
+const passages = new Map<string, number[]>()
 
 env.allowRemoteModels = false
 env.allowLocalModels = true
@@ -79,9 +80,18 @@ async function run({ kind, texts }: Job) {
     }
     return [...new Set(entities.filter(item => item.length <= 60 && source.includes(item)))].slice(0, 12)
   }
-  const vectors = await runner(texts.map((value, index) => (index ? 'passage: ' : 'query: ') + value.slice(0, 350)), { pooling: 'mean', normalize: true })
-  const [query, ...passages] = vectors.tolist() as number[][]
-  return passages.map(vector => vector.reduce((sum, v, index) => sum + v * query[index], 0))
+  const options = { pooling: 'mean', normalize: true }
+  const [query] = (await runner(['query: ' + texts[0].slice(0, 350)], options)).tolist() as number[][]
+  const keys = texts.slice(1).map(value => 'passage: ' + value.slice(0, 500))
+  const missing = [...new Set(keys.filter(key => !passages.has(key)))]
+  for (let index = 0; index < missing.length; index += 8) {
+    const batch = missing.slice(index, index + 8)
+    const vectors = (await runner(batch, options)).tolist() as number[][]
+    batch.forEach((key, i) => passages.set(key, vectors[i]))
+  }
+  const scores = keys.map(key => passages.get(key)!.reduce((sum, value, index) => sum + value * query[index], 0))
+  while (passages.size > 400) passages.delete(passages.keys().next().value!)
+  return scores
 }
 
 self.onmessage = ({ data }: MessageEvent<Job>) => {

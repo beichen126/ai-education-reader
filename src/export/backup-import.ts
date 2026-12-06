@@ -26,7 +26,7 @@ import { buildStudyCardPageRefs } from '../study-cards/study-card-store'
 import { STUDY_CARD_PREFERENCES_KEY } from '../study-cards/learning-ui-store'
 import { LAYOUT_PREFERENCES_KEY, normalizeLayoutPreferences } from '../engine/layout-store'
 import { parseVocabularyStudy, VOCABULARY_STUDY_KEY } from '../vocabulary/study-data'
-import { parseCompanion, COMPANION_KEY } from '../companion/store'
+import { companionImageIds, parseCompanion, COMPANION_KEY, type Companion } from '../companion/store'
 import { isDocumentSortKey, saveSortPreference } from '../documents/document-sort'
 import { clearReadingPositions } from '../engine/reading-position'
 import { isGenUiGenerationPreset } from '../genui/generation-presets'
@@ -401,6 +401,9 @@ export function parseAndValidate(input: unknown): Backup {  if (!isObj(input)) t
         if (!attIds.has(img)) throw new BackupError('message 引用了不存在的附件：' + String(img).slice(0, 8))
       }
     }
+  }
+  for (const id of companionImageIds(settings.companionWorkspace as Companion | undefined)) {
+    if (!attIds.has(id)) throw new BackupError('陪伴会话引用了不存在的照片：' + id.slice(0, 8))
   }
   const rawProjects = (input as { projects?: unknown }).projects
   const projectIds = new Set<string>()
