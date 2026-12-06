@@ -16,10 +16,12 @@ try {
       rounds: [{screened:{0:'learn',1:'known'}, learned:{0:true}, started:true, complete:true, view:'all', pages:{}}],
     }],
   }
-  const importOld = () => panel.getByLabel('导入背词数据', { exact: true }).setInputFiles({
-    name: 'vocab-study.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)),
-  })
-  await importOld()
+  const importOld = async name => {
+    const input = panel.getByLabel('导入背词数据', { exact: true })
+    await panel.getByRole('button', { name: '导出背词数据', exact: true }).click({ trial: true })
+    await input.setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(old)) })
+  }
+  await importOld('vocab-study.json')
   await panel.getByText('背过轮次 · 1', { exact: true }).waitFor()
   await panel.getByText(/苹果/).first().waitFor()
   assert.ok(await panel.getByText(/^\/.*\/$/).count() > 0)
@@ -34,7 +36,7 @@ try {
   await click('标为已背')
   await click('完成本轮')
   await panel.getByText('背过轮次 · 1, 2', { exact: true }).waitFor()
-  await importOld()
+  await importOld('vocab-study-copy.json')
   await panel.getByText(/已导入 0 个批次/).waitFor()
   const [download] = await Promise.all([page.waitForEvent('download'), click('导出背词数据')])
   const chunks = []
