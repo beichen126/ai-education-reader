@@ -56,10 +56,14 @@ async function routeMemory(memories: Memory[], query: string, entities: string[]
     const overlap = [...terms(memory.text + ' ' + memory.evidence)].filter(term => queryTerms.has(term)).length
     return { memory, lexical: entityHits * 3 + Math.min(overlap, 5) }
   }).sort((a, b) => b.lexical - a.lexical || b.memory.at - a.memory.at).slice(0, 12)
+  const route = await runLocal('router', [query]).catch(() => undefined)
+  const explicitRecall = /(?:还记得|还记不记得|记不记得|上次.{0,16}说|之前.{0,16}说|以前.{0,16}说|\b(?:remember|recall)\b|\b(?:last time|told you)\b)/iu.test(query)
+  if (!explicitRecall && route?.intent === 'standalone' && route.score >= 0.52 && candidates[0].lexical < 3) return []
+  const minimumSimilarity = explicitRecall || route?.intent === 'recall' && route.score >= 0.52 ? 0.85 : 0.86
   const semantic = await runLocal('memory', [query, ...candidates.map(item => item.memory.text)]).catch(() => undefined)
   const best = semantic ? Math.max(...semantic) : 0
   return candidates.map(({ memory, lexical }, i) => ({
-    memory, score: lexical + (semantic?.[i] >= 0.86 && semantic[i] >= best - 0.055 ? 1 + (semantic[i] - 0.86) * 18 : 0),
+    memory, score: lexical + (semantic?.[i] >= minimumSimilarity && semantic[i] >= best - 0.055 ? 1 + (semantic[i] - minimumSimilarity) * 18 : 0),
   })).filter(row => row.score >= 1).sort((a, b) => b.score - a.score).slice(0, 4).map(item => item.memory)
 }
 

@@ -13,7 +13,7 @@
 [隐私与备份](#数据隐私与备份) ·
 [Roadmap](docs/ROADMAP.md)
 
-![status](https://img.shields.io/badge/status-v5.0.0-green?style=flat-square)
+![status](https://img.shields.io/badge/status-v5.0.1-green?style=flat-square)
 
 ![license](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 ![local-first](https://img.shields.io/badge/local--first-browser-orange?style=flat-square)
@@ -198,7 +198,7 @@ API Key 只保存在当前浏览器的本地设置中，不进入完整备份 ZI
 
 打开「功能 → 阅读」可直接查看项目或当前会话的图片。首次在项目内阅读时从项目图片开始。点击「管理」进入图片列表，可返回当前页或退出阅读。重新打开 Reader 会恢复上次所用功能，阅读页按项目或会话分别记住。
 
-打开「功能 → 陪伴」，从左上角菜单选择「配置」或「记忆」。配置可复用 Reader 保存的 API，分别为回复和动态记忆分析选模型。本地文本情感分类、中文实体提取和语义记忆模型可在这里下载。动态记忆按角色保存，可查看来源或忘记条目。完整备份包含陪伴对话与记忆，模型文件可重新下载。
+打开「功能 → 陪伴」，从左上角菜单选择「配置」或「记忆」。配置可复用 Reader 保存的 API，分别为回复和动态记忆分析选模型。本地情感分类、中文实体提取、Embedding 和语言记忆路由可在这里下载和校验。动态记忆按角色保存，可查看来源或忘记条目。完整备份包含陪伴对话与记忆，模型文件可重新下载。
 
 ### 把 PDF 变成可长期使用的资料
 

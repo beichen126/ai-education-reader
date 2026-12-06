@@ -3,7 +3,7 @@ import { Button, Modal } from '../dsh/primitives'
 import { localizedErrorText, tx } from '../engine/locale'
 import { useSettings } from '../engine/settings-store'
 import { newStableId } from '../engine/types'
-import { clearCompanionModels, downloadModels, readyModels, unloadCompanionModels } from './models'
+import { clearCompanionModels, downloadModels, modelStatuses, unloadCompanionModels, verifyModels, type ModelStatus } from './models'
 import { localModels, modelKinds, type ModelKind } from './model-assets'
 import { loadCompanion, updateCompanion, type Character, type Companion, type Tone } from './store'
 import { mergeMemories, modelConfig, replyToCompanion } from './turn'
@@ -16,7 +16,8 @@ const tones: Record<Tone, [string, string]> = {
 const modelNames: Record<ModelKind, [string, string]> = {
   emotion: ['情感分类器 · 多语言', 'Emotion classifier · Multilingual'],
   entities: ['实体提取器 · 中文', 'Entity extractor · Chinese'],
-  memory: ['语义记忆路由 · 多语言', 'Semantic memory routing · Multilingual'],
+  memory: ['Embedding 向量模型 · 多语言', 'Embedding model · Multilingual'],
+  router: ['语言记忆路由 · 多语言', 'Memory router · Multilingual'],
 }
 
 export function CompanionPanel({ leading }: { leading: ReactNode }) {
@@ -136,9 +137,10 @@ export function CompanionPanel({ leading }: { leading: ReactNode }) {
       {busy ? <Button type="button" variant="outline" onClick={() => active.current?.abort()}>{tx('停止', 'Stop')}</Button> :
         <Button type="submit" disabled={!draft.trim()}>{tx('发送', 'Send')}</Button>}
     </form>}
-    {dialog === 'settings' && workspace && <CompanionSettings key={character?.id ?? 'first'} workspace={workspace} character={character}
+    {dialog === 'settings' && workspace && <CompanionSettings workspace={workspace} character={character}
       onClose={() => setDialog(undefined)} busy={busy} commit={commit} />}
-    {dialog === 'memory' && character && <Modal open title={tx('动态记忆', 'Dynamic memory')} closeLabel={tx('关闭', 'Close')} onClose={() => setDialog(undefined)}>
+    {dialog === 'memory' && character && <Modal open title={tx('动态记忆', 'Dynamic memory')} closeLabel={tx('关闭', 'Close')} onClose={() => setDialog(undefined)}
+      className={css.dialog} contentClassName={css.dialogContent} rootClassName={css.dialogLayer}>
       {!character.memories.length && <p>{tx('还没有从对话中识别到可保留的记忆。', 'No lasting memories have been extracted yet.')}</p>}
       <ul className={css.memories}>{character.memories.map(memory => <li key={memory.id}>
         <div><strong>{memory.text}</strong><p>{memory.evidence}</p>{!!memory.entities.length && <small>{memory.entities.join(' · ')}</small>}</div>
@@ -160,12 +162,14 @@ function CompanionSettings({ workspace, character, onClose, busy, commit }: {
   const [persona, setPersona] = useState(character?.persona ?? '')
   const [replyProfile, setReplyProfile] = useState(workspace.replyProfile)
   const [analysisProfile, setAnalysisProfile] = useState(workspace.analysisProfile)
-  const [installed, setInstalled] = useState<ModelKind[]>([])
+  const [statuses, setStatuses] = useState<Partial<Record<ModelKind, ModelStatus>>>({})
   const [progress, setProgress] = useState('')
   const [saving, setSaving] = useState(false)
+  const [saveStatus, setSaveStatus] = useState('')
+  const saveLock = useRef(false)
   const download = useRef<AbortController>()
   useEffect(() => {
-    void readyModels().then(setInstalled, () => {})
+    void modelStatuses().then(setStatuses, () => {})
     return () => download.current?.abort()
   }, [])
 
@@ -181,21 +185,45 @@ function CompanionSettings({ workspace, character, onClose, busy, commit }: {
       setProgress(tx('已保存到本机。', 'Saved on this device.'))
     } catch (error) {
       setProgress(controller.signal.aborted ? tx('下载已停止，重新下载可继续。', 'Download stopped. Restart to continue.') : localizedErrorText(error, 'Could not download the model.'))
-    } finally { download.current = undefined; setInstalled(await readyModels().catch(() => [])) }
+    } finally { download.current = undefined; setStatuses(await modelStatuses().catch(() => ({}))) }
+  }
+  async function verify() {
+    if (download.current) return
+    const controller = new AbortController()
+    download.current = controller
+    try {
+      await verifyModels(controller.signal, kind => setProgress(tx('正在校验 · ', 'Verifying · ') + tx(...modelNames[kind])))
+      const next = await modelStatuses()
+      const ready = modelKinds.filter(kind => next[kind] === 'ready').length
+      const damaged = modelKinds.filter(kind => next[kind] === 'damaged').length
+      setProgress(tx(`校验完成 · ${ready} 个完整 · ${damaged} 个损坏 · ${modelKinds.length - ready - damaged} 个未下齐`,
+        `Verified: ${ready} complete, ${damaged} damaged, ${modelKinds.length - ready - damaged} missing files.`))
+    } catch (error) {
+      setProgress(controller.signal.aborted ? tx('校验已停止。', 'Verification stopped.') : localizedErrorText(error, 'Could not verify model files.'))
+    } finally { download.current = undefined; setStatuses(await modelStatuses().catch(() => ({}))) }
   }
   async function save() {
-    if (saving || busy || !name.trim()) return
+    if (saveLock.current || busy) return
+    const characterName = name.trim()
+    if (!characterName && (!creating || persona.trim())) { setSaveStatus(tx('请填写角色名称。', 'Enter a character name.')); return }
+    if (creating && characterName && workspace.characters.length >= 100) return
+    saveLock.current = true
     setSaving(true)
+    setSaveStatus('')
     try {
-      const id = creating ? newStableId() : character!.id
-      const fields = { name: name.trim(), persona: persona.trim() }
+      const id = creating ? newStableId() : character?.id
+      const fields = { name: characterName, persona: persona.trim() }
       const threadId = newStableId()
-      if (await commit(current => ({
-        ...current, activeId: id, replyProfile, analysisProfile, characters: creating ?
+      const saved = await commit(current => {
+        const profiles = { ...current, replyProfile, analysisProfile }
+        if (!characterName || !id) return profiles
+        return { ...profiles, activeId: id, characters: creating ?
           [...current.characters, { ...fields, id, memories: [], activeThread: threadId, threads: [{ id: threadId, lines: [] }] }] :
-          current.characters.map(item => item.id === id ? { ...item, ...fields } : item),
-      }))) onClose()
-    } finally { setSaving(false) }
+          current.characters.map(item => item.id === id ? { ...item, ...fields } : item) }
+      })
+      if (saved && characterName) setCreating(false)
+      setSaveStatus(saved ? tx('配置已保存。', 'Configuration saved.') : tx('保存失败，修改仍可重试。', 'Save failed. Your changes can be retried.'))
+    } finally { saveLock.current = false; setSaving(false) }
   }
   const options = (selected: string) => <>
     <option value="">{tx('沿用 Reader 当前配置', 'Use Reader’s current configuration')}</option>
@@ -203,10 +231,14 @@ function CompanionSettings({ workspace, character, onClose, busy, commit }: {
     {profiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
   </>
   return <Modal open title={tx('陪伴配置', 'Companion settings')} closeLabel={tx('关闭', 'Close')} onClose={onClose}
-    footer={<Button disabled={busy || saving || !name.trim() || (creating && workspace.characters.length >= 100)} onClick={() => void save()}>{tx('保存配置', 'Save configuration')}</Button>}>
-    <div className={css.form}>
+    className={css.dialog} contentClassName={css.dialogContent} rootClassName={css.dialogLayer}
+    footer={<>
+      {saveStatus && <span role="status">{saveStatus}</span>}
+      <Button disabled={busy || saving || (creating && !!name.trim() && workspace.characters.length >= 100)} onClick={() => void save()}>{tx('保存配置', 'Save configuration')}</Button>
+    </>}>
+    <div className={css.form} onChangeCapture={() => setSaveStatus('')}>
       {character && !creating && <Button size="sm" variant="outline" disabled={busy || workspace.characters.length >= 100} onClick={() => {
-        setCreating(true); setName(''); setPersona('')
+        setCreating(true); setName(''); setPersona(''); setSaveStatus('')
       }}>{tx('新建角色', 'New character')}</Button>}
       <label>{tx('角色名称', 'Character name')} <input maxLength={80} value={name} onChange={event => setName(event.target.value)} /></label>
       <label>{tx('角色设定', 'Character instructions')} <textarea maxLength={6000} rows={3} value={persona} onChange={event => setPersona(event.target.value)} /></label>
@@ -216,15 +248,19 @@ function CompanionSettings({ workspace, character, onClose, busy, commit }: {
       <h3>{tx('本地文本模型', 'Local text models')}</h3>
       <ul className={css.models}>{modelKinds.map(kind => <li key={kind}>
         <span>{tx(...modelNames[kind])} · {localModels[kind].mb} MB</span>
-        {installed.includes(kind) ? <span>{tx('已下载', 'Downloaded')}</span> :
-          <Button variant="outline" size="sm" disabled={!!download.current} onClick={() => void install([kind])}>{tx('下载', 'Download')}</Button>}
+        {statuses[kind] === 'ready' ? <span>{tx('已校验', 'Verified')}</span> :
+          <Button variant="outline" size="sm" disabled={!!download.current} onClick={() => void install([kind])}>{
+            statuses[kind] === 'damaged' ? tx('修复下载', 'Repair download') :
+            statuses[kind] === 'unchecked' ? tx('校验文件', 'Verify files') : tx('下载', 'Download')
+          }</Button>}
       </li>)}</ul>
       <div className={css.modelActions}>
-        {download.current ? <Button variant="outline" onClick={() => download.current?.abort()}>{tx('停止下载', 'Stop download')}</Button> :
-          <Button variant="outline" disabled={installed.length === modelKinds.length} onClick={() => void install(modelKinds)}>{tx('一键下载全部模型', 'Download all models')}</Button>}
-        {!!installed.length && <Button variant="outline" disabled={!!download.current || busy} onClick={() => {
+        {download.current ? <Button variant="outline" onClick={() => download.current?.abort()}>{tx('停止', 'Stop')}</Button> :
+          <Button variant="outline" disabled={modelKinds.every(kind => statuses[kind] === 'ready')} onClick={() => void install(modelKinds)}>{tx('一键下载全部模型', 'Download all models')}</Button>}
+        <Button variant="outline" disabled={!!download.current} onClick={() => void verify()}>{tx('校验本地模型', 'Verify local models')}</Button>
+        {modelKinds.some(kind => statuses[kind] && statuses[kind] !== 'missing') && <Button variant="outline" disabled={!!download.current || busy} onClick={() => {
           unloadCompanionModels()
-          void clearCompanionModels().then(() => { setInstalled([]); setProgress('') }).catch(error => setProgress(localizedErrorText(error, 'Could not remove model files.')))
+          void clearCompanionModels().then(() => { setStatuses({}); setProgress('') }).catch(error => setProgress(localizedErrorText(error, 'Could not remove model files.')))
         }}>{tx('移除本地模型', 'Remove local models')}</Button>}
       </div>
       {progress && <p role="status">{progress}</p>}

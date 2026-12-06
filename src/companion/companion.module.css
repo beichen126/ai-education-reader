@@ -24,3 +24,10 @@
 .models li button, .memories li button { flex: none; }
 .memories p, .memories small { color: var(--dsw-alias-label-secondary); }
 .modelActions { display: flex; flex-wrap: wrap; gap: 6px; }
+.dialogLayer { padding: clamp(8px, 3vw, 24px); }
+.dialog { width: min(34rem, 100%); max-height: 100%; gap: 8px; padding-bottom: 10px; }
+.dialogContent { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.dialogContent > :first-child { position: sticky; top: 0; z-index: 1; background: var(--dsw-alias-bg-layer-2); padding: 12px 14px; }
+.dialogContent > :last-child { margin-top: 0; padding: 0 14px 8px; }
+.dialogContent + div { flex: none; border-top: 1px solid var(--dsw-alias-border-l2); padding: 8px 14px 0; }
+.dialogContent + div button { flex: none; }

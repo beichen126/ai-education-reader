@@ -1,11 +1,11 @@
 import { env, pipeline } from '@huggingface/transformers'
 import runtimeModule from '../../node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.mjs?url'
 import runtimeWasm from '../../node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.wasm?url'
-import { localModels, modelCacheName, weightFiles, type ModelKind } from './model-assets'
-import { cachedAsset } from './asset-storage'
+import { localModels, modelAssets, modelCacheName, type ModelKind } from './model-assets'
+import { cachedAsset, inspectAsset } from './asset-storage'
 
 type Job = { id: number; kind: ModelKind; texts: string[] }
-const tasks = { emotion: 'text-classification', entities: 'token-classification', memory: 'feature-extraction' } as const
+const tasks = { emotion: 'text-classification', entities: 'token-classification', memory: 'feature-extraction', router: 'zero-shot-classification' } as const
 type Runner = { (...args: any[]): Promise<any>; dispose(): Promise<void> }
 const createPipeline = pipeline as (task: string, repo: string, options: object) => Promise<Runner>
 let current: { kind: ModelKind; runner: Runner } | undefined
@@ -37,13 +37,22 @@ const categories: Record<string, string> = {
 async function run({ kind, texts }: Job) {
   if (current?.kind !== kind) {
     const cache = await caches.open(modelCacheName)
-    if (!(await Promise.all(weightFiles(kind).map(url => cachedAsset(cache, url)))).every(Boolean)) throw new Error('Required model file is missing')
+    if (!(await Promise.all(modelAssets(kind).map(asset => inspectAsset(cache, asset)))).every(status => status === 'verified')) throw new Error('Required model file is not verified')
     await current?.runner.dispose()
     current = undefined
     const { repo, revision } = localModels[kind]
     current = { kind, runner: await createPipeline(tasks[kind], repo, { revision, device: 'wasm', dtype: 'q8' }) }
   }
   const runner = current.runner
+  if (kind === 'router') {
+    const message = texts[0].slice(-600)
+    const chinese = /\p{Script=Han}/u.test(message)
+    const labels = chinese
+      ? ['回忆用户过去的经历、偏好或此前的聊天', '问候、闲聊或可以直接回答的问题']
+      : ['recalling the user’s past, preferences or earlier conversations', 'a greeting, casual chat or a self-contained question']
+    const result = await runner(message, labels, { hypothesis_template: chinese ? '这条消息的主题是{}。' : 'This message is about {}.' })
+    return { intent: result.labels[0] === labels[0] ? 'recall' : 'standalone', score: result.scores[0] }
+  }
   if (kind === 'emotion') {
     const { repo, revision } = localModels.emotion
     const thresholdFile = await (await caches.open(modelCacheName)).match(`https://huggingface.co/${repo}/resolve/${revision}/thresholds.json`)

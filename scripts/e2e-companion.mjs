@@ -37,10 +37,19 @@ try {
   }
   const config = page.getByRole('dialog', { name: '陪伴配置' })
   await open('配置')
+  await config.getByRole('combobox', { name: '动态记忆分析模型' }).selectOption('analysis')
+  await config.getByRole('button', { name: '保存配置' }).click()
+  await config.getByText('配置已保存。', { exact: true }).waitFor()
+  assert.equal(await config.count(), 1, 'saving API settings keeps the dialog open')
+  await config.getByRole('button', { name: '关闭', exact: true }).click()
+  await open('配置')
+  assert.equal(await config.getByRole('combobox', { name: '动态记忆分析模型' }).inputValue(), 'analysis')
   await config.getByRole('textbox', { name: '角色名称' }).fill('角色 A')
   await config.getByRole('textbox', { name: '角色设定' }).fill('友善，直接')
   await config.getByRole('combobox', { name: '动态记忆分析模型' }).selectOption('analysis')
   await config.getByRole('button', { name: '保存配置' }).click()
+  await config.getByText('配置已保存。', { exact: true }).waitFor()
+  await config.getByRole('button', { name: '关闭', exact: true }).click()
   const send = async text => {
     await companion.getByRole('textbox', { name: '陪伴消息' }).fill(text)
     await companion.getByRole('button', { name: '发送', exact: true }).click()
@@ -71,21 +80,32 @@ try {
   await memory.getByRole('button', { name: '关闭', exact: true }).click()
 
   const downloaded = []
-  for (const pattern of ['https://huggingface.co/**', 'https://cdn.jsdelivr.net/**']) {
-    await page.route(pattern, route => {
-      downloaded.push(route.request().url())
-      return route.fulfill({ headers: cors, body: 'mock model file' })
-    })
-  }
+  let releaseDownload
+  const holdDownload = new Promise(resolve => { releaseDownload = resolve })
+  await page.route('https://huggingface.co/**', route => {
+    downloaded.push(route.request().url())
+    return holdDownload.then(() => route.fulfill({ headers: cors, body: 'x'.repeat(989) }))
+  })
   await open('配置')
-  await config.getByRole('button', { name: '一键下载全部模型' }).click()
-  await config.getByText('已保存到本机。').waitFor()
-  assert.equal(downloaded.filter(url => new URL(url).pathname.endsWith('.onnx')).length, 3)
+  const router = config.getByRole('listitem').filter({ hasText: '语言记忆路由' })
+  await config.getByText('Embedding 向量模型', { exact: false }).waitFor()
+  await router.getByRole('button', { name: '下载', exact: true }).click()
+  await config.getByRole('button', { name: '保存配置' }).click()
+  await config.getByText('配置已保存。', { exact: true }).waitFor()
+  await config.getByRole('button', { name: '停止', exact: true }).waitFor()
+  releaseDownload()
+  await config.getByText('模型文件 SHA-256 校验失败。', { exact: true }).waitFor()
+  assert.match(downloaded[0], /MiniLMv2-L6-mnli-xnli-ONNX/)
+  assert.equal(await config.getByText('已校验', { exact: true }).count(), 0)
+  await page.evaluate(async url => (await caches.open('transformers-cache')).put(url, new Response('corrupt old file')), downloaded[0])
+  await config.getByRole('button', { name: '校验本地模型' }).click()
+  await config.getByText('校验完成 · 0 个完整 · 1 个损坏 · 3 个未下齐').waitFor()
+  await router.getByRole('button', { name: '修复下载', exact: true }).waitFor()
   await page.reload()
   await open('配置')
-  await config.getByText('已下载', { exact: true }).first().waitFor()
-  assert.equal(await config.getByText('已下载', { exact: true }).count(), 3)
-  console.log('PASS companion routing, saved profile selection, evidence-checked cross-thread dynamic memory, deletion, mood and persistent model download')
+  assert.equal(await config.getByRole('textbox', { name: '角色名称' }).inputValue(), '角色 A')
+  await router.getByRole('button', { name: '修复下载', exact: true }).waitFor()
+  console.log('PASS companion configuration persistence, dynamic memory, separate router download and corrupt-file verification')
 } finally {
   await browser.close()
 }

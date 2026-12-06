@@ -61,5 +61,7 @@ Model weights are downloaded on request from Hugging Face and stay on the
 user's device. The pins and upstream model repositories are listed in
 src/companion/model-assets.ts. The models are multilingual-emotions-small
 (Horizon Labs, Apache-2.0), CKIP Chinese BERT NER (GPL-3.0, ONNX conversion
-by Xenova), and multilingual-e5-small (intfloat, MIT, ONNX conversion by
-Xenova). The Reader distribution does not include the model weights.
+by Xenova), multilingual-e5-small (intfloat, MIT, ONNX conversion by Xenova),
+and multilingual-MiniLMv2-L6-mnli-xnli (MoritzLaurer, MIT, ONNX conversion
+by ONNX Community). The Reader distribution does not include model weights.
+File verification uses @noble/hashes (MIT).
