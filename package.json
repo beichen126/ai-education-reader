@@ -1,7 +1,7 @@
 {
   "name": "ai-education-reader",
   "private": true,
-  "version": "4.2.0",
+  "version": "5.0.0",
   "type": "module",
   "engines": {
     "node": ">=20.0.0 <26"
@@ -259,6 +259,7 @@
     "@deepseek-ai/dsh-util-code-language": "0.2.2-rc.3",
     "@deepseek-ai/dsh-util-workspace-path": "0.2.2-rc.3",
     "@floating-ui/react": "0.27.20",
+    "@huggingface/transformers": "3.8.1",
     "@shikijs/langs": "4.5.0",
     "@types/mdast": "^4.0.4",
     "anser": "2.3.5",

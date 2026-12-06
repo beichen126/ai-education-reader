@@ -26,6 +26,7 @@ import { buildStudyCardPageRefs } from '../study-cards/study-card-store'
 import { STUDY_CARD_PREFERENCES_KEY } from '../study-cards/learning-ui-store'
 import { LAYOUT_PREFERENCES_KEY, normalizeLayoutPreferences } from '../engine/layout-store'
 import { parseVocabularyStudy, VOCABULARY_STUDY_KEY } from '../vocabulary/study-data'
+import { parseCompanion, COMPANION_KEY } from '../companion/store'
 import { isDocumentSortKey, saveSortPreference } from '../documents/document-sort'
 import { clearReadingPositions } from '../engine/reading-position'
 import { isGenUiGenerationPreset } from '../genui/generation-presets'
@@ -316,6 +317,10 @@ export function parseAndValidate(input: unknown): Backup {  if (!isObj(input)) t
   if (settings.vocabularyStudy !== undefined) {
     try { parseVocabularyStudy(settings.vocabularyStudy) }
     catch { throw new BackupError('settings.vocabularyStudy 非法') }
+  }
+  if (settings.companionWorkspace !== undefined) {
+    try { parseCompanion(settings.companionWorkspace) }
+    catch { throw new BackupError('settings.companionWorkspace 非法') }
   }
 
   const convIds = new Set<string>()
@@ -668,6 +673,7 @@ export async function restoreBackup(backup: Backup, binaries?: {
       { key: 'rememberReadingPosition', value: backup.settings?.rememberReadingPosition === false ? 'false' : 'true' },
       { key: LAYOUT_PREFERENCES_KEY, value: normalizeLayoutPreferences((backup.settings as { layoutPreferences?: unknown } | undefined)?.layoutPreferences) },
       ...(backup.settings?.vocabularyStudy ? [{ key: VOCABULARY_STUDY_KEY, value: parseVocabularyStudy(backup.settings.vocabularyStudy) }] : []),
+      ...(backup.settings?.companionWorkspace ? [{ key: COMPANION_KEY, value: parseCompanion(backup.settings.companionWorkspace) }] : []),
       { key: 'productGuideSeenVersion', value: typeof (backup.settings as { productGuideSeenVersion?: unknown } | undefined)?.productGuideSeenVersion === 'string' ? (backup.settings as { productGuideSeenVersion: string }).productGuideSeenVersion : '' },
       { key: 'lastConversationId', value: typeof (backup.settings as { lastConversationId?: unknown } | undefined)?.lastConversationId === 'string' && backup.conversations.some(conversation => conversation.id === (backup.settings as { lastConversationId: string }).lastConversationId) ? (backup.settings as { lastConversationId: string }).lastConversationId : '' },
       // V3: restore the appearance + every persisted Draft row (unsent user data). The API

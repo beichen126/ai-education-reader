@@ -13,6 +13,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Companion inference runs in browser WASM. The optional native CUDA add-on is unused.
+env:
+  ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+
 jobs:
   quality:
     runs-on: ubuntu-latest

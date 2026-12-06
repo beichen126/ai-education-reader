@@ -1,0 +1,26 @@
+.root { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; color: var(--dsw-alias-label-primary); }
+.header, .threadToolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
+.header select, .threadToolbar select, .form :is(input, select, textarea), .compose textarea { min-width: 0; max-width: 100%; padding: 6px 8px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: inherit; background: var(--dsw-alias-bg-layer-1); font: inherit; }
+.header .characterSelect { max-width: min(24vw, 12rem); text-overflow: ellipsis; }
+.menuRoot { position: relative; }
+.menuButton { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 8px; color: inherit; background: transparent; cursor: pointer; }
+.menuButton:hover, .menu button:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.menu { z-index: 4; position: absolute; top: 100%; inset-inline-start: 0; display: grid; width: 8rem; padding: 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-2); }
+.menu button { min-height: 40px; padding: 6px 12px; border: 0; border-radius: 6px; color: inherit; background: transparent; cursor: pointer; text-align: start; }
+.threadToolbar { justify-content: space-between; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.threadToolbar select { max-width: min(50vw, 16rem); }
+.messages { flex: 1; min-height: 0; overflow-y: auto; padding: 12px max(12px, calc((100% - 46rem) / 2)); }
+.empty { display: grid; min-height: 100%; place-items: center; }
+.messages p { margin: 8px 0; padding: 10px 12px; border-radius: 10px; width: fit-content; max-width: 92%; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; background: var(--dsw-alias-bg-layer-1); }
+.messages .user { margin-inline-start: auto; background: var(--dsw-alias-interactive-bg-active); }
+.compose { display: flex; align-items: center; gap: 8px; padding: 8px max(12px, calc((100% - 46rem) / 2)); border-top: 1px solid var(--dsw-alias-border-l2); }
+.compose textarea { flex: 1; resize: vertical; max-height: 30dvh; }
+.status { margin: 0; padding: 4px 12px; font-size: 13px; }
+.form { display: grid; gap: 10px; }
+.form label { display: grid; gap: 4px; }
+.form h3, .form p, .memories p { margin: 0; }
+.models, .memories { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.models li, .memories li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--dsw-alias-border-l2); overflow-wrap: anywhere; }
+.models li button, .memories li button { flex: none; }
+.memories p, .memories small { color: var(--dsw-alias-label-secondary); }
+.modelActions { display: flex; flex-wrap: wrap; gap: 6px; }

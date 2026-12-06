@@ -9,6 +9,7 @@ import { MAX_STUDY_CARD_TITLE_LENGTH } from '../study-cards/study-card-types'
 import { clearReadingPositions } from '../engine/reading-position'
 import { clearWorkspaceResume } from '../engine/workspace-resume'
 import { activeBranchKey, BRANCH_DRAFT_PREFIX, type ConversationBranch } from '../branches/branch-types'
+import { removeModelAssets } from '../companion/asset-storage'
 
 // Persisted attachment row (Stage 9.4D). Blob bytes live in OPFS-first storage via
 // a StoredBinary reference (binary); legacy rows carry a Blob inline (blob).
@@ -29,8 +30,10 @@ export async function clearAllLocalData(): Promise<{ partialCleanup: boolean; fa
   clearWorkspaceResume()
   try { if(typeof localStorage!=='undefined') for(const key of Object.keys(localStorage)) if(key.startsWith('dsh.genui.')) localStorage.removeItem(key) } catch { /* Storage may be unavailable in private mode. */ }
   try {
+    const modelFilesRemoved = await removeModelAssets().then(() => true, () => false)
     const r = await clearOpfsAppRoot()
-    return r.completed ? { partialCleanup: false, failedPaths: [] } : { partialCleanup: true, failedPaths: r.failedPaths }
+    const failedPaths = modelFilesRemoved ? r.failedPaths : [...r.failedPaths, 'companion-models']
+    return { partialCleanup: !r.completed || !modelFilesRemoved, failedPaths }
   } catch (e) {
     return { partialCleanup: true, failedPaths: [] }
   }

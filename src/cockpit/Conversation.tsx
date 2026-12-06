@@ -67,6 +67,7 @@ const PdfPanel = lazy(() => import('../pdf/PdfPanel').then(module => ({ default:
 const DocumentContextPicker = lazy(() => import('../documents/DocumentContextPicker').then(module => ({ default: module.DocumentContextPicker })))
 const VocabularyStudyPanel = lazy(() => import('../vocabulary/VocabularyStudyPanel').then(module => ({ default: module.VocabularyStudyPanel })))
 const ReadingGallery = lazy(() => import('../gallery/Gallery').then(module => ({ default: module.ReadingGallery })))
+const CompanionPanel = lazy(() => import('../companion/CompanionPanel').then(module => ({ default: module.CompanionPanel })))
 
 export function Conversation() {
   useUiLanguage()
@@ -231,7 +232,7 @@ export function Conversation() {
       </div>}
       {chatVisible && visibleSendError && !busy && <div className={css.errorBanner} role="alert" aria-live="assertive">{localizedErrorText(visibleSendError, 'Unable to send the message. Try again.')}</div>}
       {chatVisible && forkError && <div className={css.errorBanner} role="alert">{forkError}</div>}
-      {feature.id !== 'reading' && feature.id !== 'vocabulary' && session && promptPath && (<BranchBar
+      {chatVisible && session && promptPath && (<BranchBar
         leadingControl={<>{mobileNavigation}{featurePicker}</>}
         chatVisible={chatVisible}
         trailingControl={<FullscreenButton />}
@@ -246,7 +247,7 @@ export function Conversation() {
         onChanged={() => void branchChat.refresh()}
         onModeChanged={async () => { await sessionsActions.reload(session.id); await branchChat.refresh() }}
       />)}
-      {feature.id !== 'reading' && feature.id !== 'vocabulary' && (!session || !promptPath) && <div className={css.emptyHeader}>{mobileNavigation}{featurePicker}<FullscreenButton /></div>}
+      {chatVisible && (!session || !promptPath) && <div className={css.emptyHeader}>{mobileNavigation}{featurePicker}<FullscreenButton /></div>}
       {feature.id === 'reading' && <Suspense fallback={<div className={css.emptyHeader}>{mobileNavigation}{featurePicker}</div>}>
         <ReadingGallery key={JSON.stringify([readingProjectId, session?.id])} projectId={readingProjectId} conversationId={session?.id}
           leading={<>{mobileNavigation}{featurePicker}</>} onReturnToChat={() => selectFeature('chat')} />
@@ -254,10 +255,9 @@ export function Conversation() {
       {feature.id === 'vocabulary' && <Suspense fallback={<div className={css.emptyHeader}>{mobileNavigation}{featurePicker}</div>}>
         <VocabularyStudyPanel leading={<>{mobileNavigation}{featurePicker}</>} />
       </Suspense>}
-      {feature.id === 'companion' && <main className={css.emptyHero} data-testid="feature-placeholder" aria-label={tx(feature.zh, feature.en)}>
-        <h1>{tx(feature.zh, feature.en)}</h1>
-        <p>{tx('功能尚未开放。', 'Coming later.')}</p>
-      </main>}
+      {feature.id === 'companion' && <Suspense fallback={<div className={css.emptyHeader}>{featurePicker}</div>}>
+        <CompanionPanel leading={featurePicker} />
+      </Suspense>}
       {/* Composer sits inside the scroll body, position:sticky bottom:0 (as in DSH), so the
           mobile browser's native focus scroll lifts it above the on-screen keyboard. */}
       <div className={css.messagesShell} hidden={!chatVisible}>

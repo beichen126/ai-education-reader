@@ -1,0 +1,83 @@
+import { env, pipeline } from '@huggingface/transformers'
+import runtimeModule from '../../node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.mjs?url'
+import runtimeWasm from '../../node_modules/@huggingface/transformers/dist/ort-wasm-simd-threaded.jsep.wasm?url'
+import { localModels, modelCacheName, weightFiles, type ModelKind } from './model-assets'
+import { cachedAsset } from './asset-storage'
+
+type Job = { id: number; kind: ModelKind; texts: string[] }
+const tasks = { emotion: 'text-classification', entities: 'token-classification', memory: 'feature-extraction' } as const
+type Runner = { (...args: any[]): Promise<any>; dispose(): Promise<void> }
+const createPipeline = pipeline as (task: string, repo: string, options: object) => Promise<Runner>
+let current: { kind: ModelKind; runner: Runner } | undefined
+let queue = Promise.resolve()
+
+env.allowRemoteModels = false
+env.allowLocalModels = true
+env.localModelPath = new URL('../models/', self.location.href).href
+env.useBrowserCache = false
+env.useCustomCache = true
+env.customCache = {
+  match: async (url: string) => cachedAsset(await caches.open(modelCacheName), url),
+  put: async () => {},
+}
+const wasm = env.backends.onnx.wasm
+if (wasm) {
+  wasm.numThreads = 1
+  wasm.proxy = false
+  wasm.wasmPaths = { mjs: new URL(runtimeModule, self.location.href).href, wasm: new URL(runtimeWasm, self.location.href).href }
+}
+
+const categories: Record<string, string> = {
+  joy: 'joy', excitement: 'joy', amusement: 'joy', gratitude: 'joy', optimism: 'joy',
+  sadness: 'sadness', grief: 'sadness', disappointment: 'sadness', remorse: 'sadness',
+  anger: 'anger', annoyance: 'anger', disapproval: 'anger', fear: 'fear', nervousness: 'fear',
+  surprise: 'surprise', realization: 'surprise', disgust: 'disgust', neutral: 'neutral',
+}
+
+async function run({ kind, texts }: Job) {
+  if (current?.kind !== kind) {
+    const cache = await caches.open(modelCacheName)
+    if (!(await Promise.all(weightFiles(kind).map(url => cachedAsset(cache, url)))).every(Boolean)) throw new Error('Required model file is missing')
+    await current?.runner.dispose()
+    current = undefined
+    const { repo, revision } = localModels[kind]
+    current = { kind, runner: await createPipeline(tasks[kind], repo, { revision, device: 'wasm', dtype: 'q8' }) }
+  }
+  const runner = current.runner
+  if (kind === 'emotion') {
+    const { repo, revision } = localModels.emotion
+    const thresholdFile = await (await caches.open(modelCacheName)).match(`https://huggingface.co/${repo}/resolve/${revision}/thresholds.json`)
+    const thresholds = await thresholdFile?.json()
+    const scores = await runner(texts[0].slice(0, 500), { top_k: 28, function_to_apply: 'sigmoid' }) as { label: string; score: number }[]
+    const score = scores.find(item => item.label !== 'neutral' && categories[item.label] &&
+      item.score >= (typeof thresholds?.[item.label] === 'number' ? thresholds[item.label] : 0.5))
+    return score ? { tone: categories[score.label], strength: score.score } : { tone: 'neutral', strength: 0 }
+  }
+  if (kind === 'entities') {
+    const source = texts[0].slice(0, 600)
+    const tokens = await runner(source) as { entity: string; score: number; word: string; index: number }[]
+    const entities: string[] = []
+    let lastIndex = -2
+    let lastTag = ''
+    for (const token of tokens) {
+      if (token.score < 0.6 || !/^[BIES]-/.test(token.entity)) continue
+      const tag = token.entity.slice(2)
+      const value = token.word.replace(/^##/, '')
+      if (/^[IE]-/.test(token.entity) && token.index === lastIndex + 1 && lastTag === tag) entities[entities.length - 1] += value
+      else entities.push(value)
+      lastIndex = token.index
+      lastTag = /^[ES]-/.test(token.entity) ? '' : tag
+    }
+    return [...new Set(entities.filter(item => item.length <= 60 && source.includes(item)))].slice(0, 12)
+  }
+  const vectors = await runner(texts.map((value, index) => (index ? 'passage: ' : 'query: ') + value.slice(0, 350)), { pooling: 'mean', normalize: true })
+  const [query, ...passages] = vectors.tolist() as number[][]
+  return passages.map(vector => vector.reduce((sum, v, index) => sum + v * query[index], 0))
+}
+
+self.onmessage = ({ data }: MessageEvent<Job>) => {
+  queue = queue.then(async () => {
+    try { self.postMessage({ id: data.id, value: await run(data) }) }
+    catch (error) { console.warn('Companion model unavailable', data.kind, error); self.postMessage({ id: data.id }) }
+  })
+}

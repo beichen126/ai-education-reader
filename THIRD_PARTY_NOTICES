@@ -50,3 +50,16 @@ ECDICT vocabulary data
 The vocabulary word lists, Chinese definitions and pronunciations in
 public/vocabulary/ are derived from ECDICT, https://github.com/skywind3000/ECDICT.
 They are distributed under the MIT License included in public/vocabulary/LICENSE.txt.
+
+Companion text inference
+------------------------
+The browser worker uses Hugging Face Transformers.js 3.8.1 (Apache-2.0) and
+Microsoft ONNX Runtime Web (MIT). Their license texts are available in
+public/companion-licenses/.
+
+Model weights are downloaded on request from Hugging Face and stay on the
+user's device. The pins and upstream model repositories are listed in
+src/companion/model-assets.ts. The models are multilingual-emotions-small
+(Horizon Labs, Apache-2.0), CKIP Chinese BERT NER (GPL-3.0, ONNX conversion
+by Xenova), and multilingual-e5-small (intfloat, MIT, ONNX conversion by
+Xenova). The Reader distribution does not include the model weights.
