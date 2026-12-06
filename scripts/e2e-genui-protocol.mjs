@@ -25,6 +25,8 @@ try {
  assert.equal(await preset.inputValue(),'blank')
  const defaultPreview = await page.getByTestId('prompt-editor-content').inputValue()
  assert.match(defaultPreview,/只允许 vocabulary/)
+ assert.ok(defaultPreview.length <= 180, 'blank guidance stays compact')
+ assert.match(defaultPreview,/原词（平假名）/)
  await closePromptManager(page)
  await page.getByRole('textbox',{name:'输入消息',exact:true}).fill('展示一个词汇卡')
  await page.getByTestId('composer-send-stop').click()

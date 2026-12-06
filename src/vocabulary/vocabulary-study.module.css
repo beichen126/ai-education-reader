@@ -28,6 +28,19 @@
 .panel :is(select,textarea) { max-width: 100%; color: inherit; background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); border-radius: .45rem; padding: .375rem; font: inherit; }
 .panel textarea { min-height: 6rem; resize: vertical; }
 .word { display: grid; min-width: 0; gap: .5rem; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-1); border-radius: .6rem; padding: .85rem; justify-items: start; }
+.word[data-learned] { background: color-mix(in srgb, var(--word-accent) var(--word-tint), var(--dsw-alias-bg-layer-1)); border-color: color-mix(in srgb, var(--word-accent) 32%, var(--dsw-alias-border-l2)); }
+.learnedRounds { color: var(--dsw-alias-label-secondary); font-size: .875rem; }
 .wordHeading { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: .5rem; font-size: 1.25rem; overflow-wrap: anywhere; }
 .phonetic { font-family: "Reader Phonetic", sans-serif; color: var(--dsw-alias-label-secondary); }
 .meaning { white-space: pre-line; overflow-wrap: anywhere; }
+.explanationLayer { padding: 0; }
+.explanation { width: 100%; height: 100%; height: 100dvh; gap: 0; border: 0; border-radius: 0; padding: 0; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); }
+.explainerHeader, .explainerCompose { display: flex; align-items: center; flex: none; gap: .65rem; padding: .65rem max(.8rem, calc((100% - 47rem) / 2)); }
+.explainerHeader { border-bottom: 1px solid var(--dsw-alias-border-l2); padding-top: max(.65rem, env(safe-area-inset-top)); }
+.explainerHeader h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 1.1rem; }
+.explainerScroll { flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+.explainerColumn { width: min(100%, 47rem); margin-inline: auto; padding: .8rem; box-sizing: border-box; line-height: 1.65; overflow-wrap: anywhere; }
+.explainerCompose { border-top: 1px solid var(--dsw-alias-border-l2); padding-bottom: max(.65rem, env(safe-area-inset-bottom)); }
+.explainerCompose textarea { flex: 1; min-width: 0; min-height: 2.3rem; max-height: 28dvh; padding: .5rem .65rem; font: inherit; color: inherit; background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l2); border-radius: .5rem; resize: vertical; }
+.followUp { margin-inline-start: auto; width: fit-content; max-width: 90%; white-space: pre-wrap; padding: .5rem .75rem; border-radius: .65rem; background: var(--dsw-alias-interactive-bg-active); }
+.explainerError button + button { margin-inline-start: .5rem; }

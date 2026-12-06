@@ -25,9 +25,8 @@ export const REDUCED_GENUI_PROMPTS = {
     ...VOCABULARY_RULES,
   ].join('\n'),
   blank: [
-    'GenUI 空白版',
-    '默认用 Markdown，只有展示词汇卡时使用 GenUI。只允许 vocabulary，禁止其他 GenUI 节点与配图围栏。',
-    GENUI_FORMAT,
-    ...VOCABULARY_RULES,
+    '正文用 Markdown。genui 围栏内只允许 vocabulary：',
+    '{"title":"词汇","items":[{"type":"vocabulary","word":"原词","phonetic":"IPA","meaning":"释义"}]}',
+    '可选 example、lang。日语 word 写「原词（平假名）」，phonetic 填同一平假名。',
   ].join('\n'),
 } satisfies Record<Exclude<GenUiGenerationPreset, 'full'>, string>

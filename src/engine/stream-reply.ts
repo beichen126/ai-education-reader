@@ -1,7 +1,8 @@
 import { buildOcrAwareContext } from './ocr-context'
 import {resolveCurrentProtocol} from '../prompts/prompt-resolution'
 import {getPromptPreferences} from '../prompts/prompt-preferences'
-import {DEFAULT_GENUI_GENERATION_PRESET, REDUCED_GENUI_PROMPTS} from '../genui/generation-presets'
+import {DEFAULT_GENUI_GENERATION_PRESET} from '../genui/generation-presets'
+import {resolveGenUiGuidance} from '../genui/generation-guidance'
 import {appendGenUiGuidance} from '../prompts/prompt-compile-strategies'
 import { nativeConversationOptions, citationFooter } from '../api/deepseek-native'
 import { validateDocumentContext } from '../api/deepseek-documents'
@@ -107,12 +108,11 @@ export async function runThreadReply(thread: ReplyThread, settings: Settings, co
     const firecrawlEnabled = hasFirecrawlWebSearch(settings)
     const { genUiGenerationPreset = DEFAULT_GENUI_GENERATION_PRESET } = await getPromptPreferences()
     const fullGenUi = genUiGenerationPreset === 'full'
-    const [genUi, imageProtocol, researchProtocol] = await Promise.all([
-      fullGenUi ? resolveCurrentProtocol('genui') : null,
+    const [genUiPrompt, imageProtocol, researchProtocol] = await Promise.all([
+      resolveGenUiGuidance(genUiGenerationPreset),
       fullGenUi && firecrawlEnabled ? resolveCurrentProtocol('web-image') : null,
       firecrawlEnabled ? resolveCurrentProtocol('web-research') : null,
     ])
-    const genUiPrompt = fullGenUi ? genUi?.content : REDUCED_GENUI_PROMPTS[genUiGenerationPreset]
     const webImagePrompt = imageProtocol?.content ?? null
     const reqMessages = acceptedSendContext
       ? await projectLogicalPromptContext(acceptedSendContext.logical, acceptedSendContext.compilePolicy.systemMessagePolicy, toDataUrl, { genUi: true, genUiPrompt, webImagePrompt })
