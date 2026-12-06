@@ -1,6 +1,7 @@
 import {WebImageBlock} from '../web-images/WebImageBlock'
 import { GenUiBlock } from '../genui/GenUiBlock'
 import { isBareGenUi } from '../genui/bare-source'
+import { isVocabularyCardJson } from '../genui/vocabulary-schema'
 import { createElement, Fragment, useLayoutEffect, useMemo, useRef } from 'react'
 import { registerMarkdownSource } from './source-copy'
 import type { ReactNode } from 'react'
@@ -14,7 +15,7 @@ import css from './markdown.module.css'
 import type { Root } from 'mdast'
 
 type Cur = { v: number }
-type RenderCtx = { messageId: string; source: string; annotations?: Annotation[]; onMathAction?: (mathId: string, kind: 'inline' | 'block') => void }
+type RenderCtx = { messageId: string; source: string; annotations?: Annotation[]; vocabularyGenUi?: boolean; onMathAction?: (mathId: string, kind: 'inline' | 'block') => void }
 function kathRender(tex: string, display: boolean): string { try { return katexRenderString(tex, { displayMode: display, throwOnError: false, trust: false }) } catch { return tex } }
 
 function sourceAttrs(node: any, kind: 'text' | 'atomic' | 'container') {
@@ -104,7 +105,7 @@ function blockEl(node: any, ctx: RenderCtx, onTableAction?: (tableId: string) =>
   const cur: Cur = { v: 0 }
   if (t === 'heading') { const level = node.depth; return createElement('h' + Math.min(6, Math.max(1, level)), { 'data-block-id': bid, 'data-block-type': 'heading', ...sourceAttrs(node, 'container') }, inlineList(node.children, cur, ctx)) }
   if (t === 'paragraph') {
-    if (annotations !== undefined) {
+    if (annotations !== undefined || ctx.vocabularyGenUi) {
       const source = ctx.source.slice(startOf(node), endOf(node))
       if (isBareGenUi(source)) return <GenUiBlock source={source} modern stateKey={messageId+':'+startOf(node)} />
     }
@@ -137,7 +138,11 @@ function blockEl(node: any, ctx: RenderCtx, onTableAction?: (tableId: string) =>
   if (t === 'code') {
     const value = node.value || ''
     if (node.lang === 'web-image' && ctx.annotations !== undefined) return <WebImageBlock source={value} />
-    if ((node.lang === 'dsh-ui' || node.lang === 'genui' || (node.lang === 'json' && node.meta === 'dsh-ui')) && ctx.annotations !== undefined) return <GenUiBlock source={value} modern={node.lang === 'genui'} stateKey={messageId+':'+startOf(node)} />
+    const genUiFence = node.lang === 'dsh-ui' || node.lang === 'genui' || node.lang === 'json' && node.meta === 'dsh-ui'
+    const mislabeledCard = ctx.vocabularyGenUi && (!node.lang || node.lang === 'json') && isVocabularyCardJson(value)
+    if ((genUiFence && (ctx.annotations !== undefined || ctx.vocabularyGenUi)) || mislabeledCard) {
+      return <GenUiBlock source={value} modern={node.lang === 'genui' || mislabeledCard} stateKey={messageId+':'+startOf(node)} />
+    }
     const st = cur.v
     cur.v += value.length
     // Code is ordinary canonical text. Keeping the complete value in one leaf
@@ -148,13 +153,13 @@ function blockEl(node: any, ctx: RenderCtx, onTableAction?: (tableId: string) =>
   return null
 }
 
-export function MarkdownBlocks({ content, messageId, annotations, onTableAction, onMathAction, parsedRoot, exposeMessageId = true }: { content: string; messageId: string; annotations?: Annotation[]; onTableAction?: (tableId: string) => void; onMathAction?: (mathId: string, kind: 'inline' | 'block') => void; parsedRoot?: Root; exposeMessageId?: boolean }) {
+export function MarkdownBlocks({ content, messageId, annotations, vocabularyGenUi, onTableAction, onMathAction, parsedRoot, exposeMessageId = true }: { content: string; messageId: string; annotations?: Annotation[]; vocabularyGenUi?: boolean; onTableAction?: (tableId: string) => void; onMathAction?: (mathId: string, kind: 'inline' | 'block') => void; parsedRoot?: Root; exposeMessageId?: boolean }) {
   const copyRoot = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (copyRoot.current) return registerMarkdownSource(copyRoot.current, content)
   }, [content])
   const localRoot = useMemo<Root>(() => parsedRoot ?? parseMarkdown(content), [content, parsedRoot])
   const children = (localRoot.children || []) as any[]
-  const ctx: RenderCtx = { messageId, source: content, annotations, onMathAction }
+  const ctx: RenderCtx = { messageId, source: content, annotations, vocabularyGenUi, onMathAction }
   return <div ref={copyRoot} data-markdown-source-root="" className={css.markdown} data-message-id={exposeMessageId ? messageId : undefined}>{children.map((n, i) => <span key={i}>{blockEl(n, ctx, onTableAction)}</span>)}</div>
 }

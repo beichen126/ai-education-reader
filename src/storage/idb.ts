@@ -120,7 +120,7 @@ function txnDone(txn: IDBTransaction): Promise<void> {
 
 export async function idbGet(store: string, key: any): Promise<any> { const db = await openDb(); return asPromise(tx(db, store, 'readonly').get(key)) }
 export async function idbGetAll(store: string): Promise<any> { const db = await openDb(); return asPromise(tx(db, store, 'readonly').getAll()) }
-export async function idbGetAllKeys(store: string): Promise<any> { const db = await openDb(); return asPromise(tx(db, store, 'readonly').getAllKeys()) }
+export async function idbGetAllKeys(store: string, query?: IDBKeyRange): Promise<any> { const db = await openDb(); return asPromise(tx(db, store, 'readonly').getAllKeys(query)) }
 /** idbPut resolves only after the write transaction commits. */
 export async function idbPut(store: string, value: any): Promise<void> { const db = await openDb(); const t = db.transaction(store, 'readwrite'); t.objectStore(store).put(value); await txnDone(t) }
 /** idbDelete resolves only after the delete transaction commits. */

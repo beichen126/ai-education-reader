@@ -6,6 +6,7 @@ import { readAloud, stopReadAloud, useReadAloud } from '../speech/read-aloud'
 import { useBackTarget } from '../engine/back-navigation'
 import { loadVocabularyStudy, newRound, normalizeWord, subscribeVocabularyStudy, updateVocabularyStudy, type StudyBatch, type StudyRound, type VocabularyStudy } from './study-data'
 import { VocabularyExplanation } from './VocabularyExplanation'
+import { listExplainedWords } from './explanation-store'
 import css from './vocabulary-study.module.css'
 import '../genui/vocabulary.module.css'
 
@@ -32,7 +33,7 @@ function readEntry(term: string): Promise<Entry | undefined> {
   return entries.then(rows => Object.hasOwn(rows, term) ? rows[term] : undefined)
 }
 
-function WordDetails({ word, onExplain }: { word: string; onExplain: (word: string) => void }) {
+function WordDetails({ word, hasExplanation, onExplain }: { word: string; hasExplanation: boolean; onExplain: (word: string) => void }) {
   const [detail, setDetail] = useState<{ word: string; entry?: Entry; error?: boolean }>()
   const speech = useReadAloud()
   const owner = 'vocabulary-study:' + word
@@ -50,7 +51,9 @@ function WordDetails({ word, onExplain }: { word: string; onExplain: (word: stri
       <Button size="sm" variant="outline" onClick={() => playing ? stopReadAloud(owner) : readAloud(word, owner, { repeats: 1, loop: false, inline: true })}>
         {playing ? tx('停止朗读', 'Stop reading') : tx('朗读', 'Read aloud')}
       </Button>
-      <Button size="sm" variant="outline" onClick={() => onExplain(word)}>{tx('词汇讲解', 'Explain word')}</Button>
+      <Button size="sm" variant="outline" onClick={() => onExplain(word)}>
+        {hasExplanation ? tx('查看讲解', 'View explanation') : tx('生成讲解', 'Generate explanation')}
+      </Button>
     </div>
     {current?.entry?.[0] && <div className={css.phonetic}>/{current.entry[0]}/</div>}
     <div className={css.meaning}>{current?.entry?.[1] || (current?.error
@@ -84,6 +87,7 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [explanationWord, setExplanationWord] = useState<string>()
+  const [explainedWords, setExplainedWords] = useState<Set<string>>(() => new Set())
   const batch = study?.batches.find(item => item.id === study.activeBatchId)
   function closeBatchMenu(restoreFocus = false) {
     const menu = batchMenu.current
@@ -107,6 +111,9 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
     const unsubscribe = subscribeVocabularyStudy(setStudy)
     void loadVocabularyStudy().then(value => { if (!cancelled) setStudy(current => current ?? value) },
       () => { if (!cancelled) setStatus(tx('背词进度读取失败。', 'Could not load study progress.')) })
+    void listExplainedWords().then(words => {
+      if (!cancelled) setExplainedWords(previous => new Set([...previous, ...words]))
+    }, () => {})
     void loadAsset<Catalog>('lists').then(value => { if (!cancelled) setCatalog(value) },
       () => { if (!cancelled) setInclude('custom') })
     return () => { cancelled = true; unsubscribe() }
@@ -233,7 +240,7 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
       {view === 'learn' && !round.started && screened < total && <p>{tx('完成筛选后即可开始本轮背诵。', 'Finish screening to start this round.')}</p>}
       {view === 'screen' ? <article className={css.word} data-learned={screenRounds.length > 0 || undefined} style={learnedStyle(screenRounds)}>
         <p>{screenIndex + 1} / {total}</p>
-        <WordDetails word={batch.words[screenIndex].word} onExplain={setExplanationWord} />
+        <WordDetails word={batch.words[screenIndex].word} hasExplanation={explainedWords.has(batch.words[screenIndex].word)} onExplain={setExplanationWord} />
         <LearnedRounds rounds={screenRounds} />
         <div className={css.actions}>
           <Button variant="outline" disabled={busy || screenIndex === 0} onClick={() => editRound(stage => { stage.screenIndex = screenIndex - 1 })}>{tx('上一词', 'Previous word')}</Button>
@@ -245,7 +252,7 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
         {rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(({word, i}) => {
           const rounds = learnedRounds(i)
           return <article className={css.word} key={i} data-learned={rounds.length > 0 || undefined} style={learnedStyle(rounds)}>
-          <WordDetails word={word} onExplain={setExplanationWord} />
+          <WordDetails word={word} hasExplanation={explainedWords.has(word)} onExplain={setExplanationWord} />
           <LearnedRounds rounds={rounds} />
           {view === 'learn' && round.started && !round.complete && <Button size="sm" variant="outline" disabled={busy} aria-pressed={!!round.learned[i]} onClick={() => editRound(stage => {
             if (stage.complete || stage.screened[i] !== 'learn') return
@@ -274,7 +281,8 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
       {tx(`删除「${pendingDelete.name}」及该批次的全部轮次和背词进度？`, `Delete “${pendingDelete.name}” and all of its rounds and progress?`)}
       {status && <p role="alert">{status}</p>}
     </Modal>}
-    <VocabularyExplanation word={explanationWord} onClose={() => setExplanationWord(undefined)} />
+    <VocabularyExplanation word={explanationWord} onClose={() => setExplanationWord(undefined)}
+      onAvailable={word => setExplainedWords(previous => previous.has(word) ? previous : new Set([...previous, word]))} />
   </main>
 }
 

@@ -1,4 +1,16 @@
 export type VocabularyWord = { type: 'vocabulary'; word: string; phonetic: string; meaning: string; example?: string; lang?: string }
+
+/** A complete vocabulary card mistakenly returned in a JSON or unlabelled fence. */
+export function isVocabularyCardJson(source: string): boolean {
+  if (source.length > 4 * 1024 * 1024 || !source.trimStart().startsWith('{')) return false
+  try {
+    const root = JSON.parse(source)
+    return root && Array.isArray(root.items) && root.items.length > 0 &&
+      root.items.every(item => item?.type === 'vocabulary' && typeof item.word === 'string' && item.word.trim() &&
+        typeof item.phonetic === 'string' && typeof item.meaning === 'string')
+  } catch { return false }
+}
+
 export function parseVocabulary(source: string): { partial?: boolean; title?: string; items: VocabularyWord[] } {
   if (source.length > 4*1024*1024) throw new Error('单词卡内容超过 4 MiB')
   let root
