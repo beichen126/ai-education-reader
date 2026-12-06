@@ -35,9 +35,9 @@ try {
     }, { fail, oldWebview, cold })
     await seedAndBoot(page, {})
     await page.locator('[data-testid="sidebar-entry-files"], [data-testid="rail-files"]').first().click()
+    await page.setViewportSize({ width: 412, height: 850 })
     await page.locator('[data-testid="document-library"] input[type="file"]').setInputFiles('test/fixtures/outline-sample.pdf')
     await page.locator('[data-testid="document-reader"]').waitFor()
-    await page.setViewportSize({ width: 412, height: 850 })
     if (cold) {
       await page.getByTestId('reader-page-img').waitFor()
       await page.waitForFunction(() => window.releasePdfTransfer)
