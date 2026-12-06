@@ -65,8 +65,17 @@ import { useReadingPosition } from './use-reading-position'
 const PdfPanel = lazy(() => import('../pdf/PdfPanel').then(module => ({ default: module.PdfPanel })))
 const DocumentContextPicker = lazy(() => import('../documents/DocumentContextPicker').then(module => ({ default: module.DocumentContextPicker })))
 
+const features = [
+  { id: 'chat', zh: '对话', en: 'Chat' },
+  { id: 'reading', zh: '阅读', en: 'Reading' },
+  { id: 'vocabulary', zh: '背词', en: 'Vocabulary' },
+  { id: 'companion', zh: '陪伴', en: 'Companion' },
+] as const
+
 export function Conversation() {
   useUiLanguage()
+  const [feature, setFeature] = useState<(typeof features)[number]>(features[0])
+  const chatVisible = feature.id === 'chat'
   const session = useSessions(s => s.byId[s.current || ''])
   const projects = useProjects()
   const projectId = projects.find(project => project.id === session?.projectId && project.archivedAt === undefined)?.id
@@ -76,6 +85,15 @@ export function Conversation() {
   const hasKey = useSettings(s => !!s.apiKey)
   const navigationOpen = useLayoutStore(s => s.narrowExpanded)
   const mobileNavigation = <button type="button" className={css.mobileMenuToggle} data-testid="mobile-menu-toggle" aria-label={tx('展开导航', 'Open navigation')} aria-expanded={navigationOpen} aria-controls="mobile-navigation" onClick={() => layoutStore.actions.openNarrowSidebar()}><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 8h18M3 16h11" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
+  const featurePicker = <label className={css.featurePicker}>
+    <span>{tx('功能', 'Feature')}</span>
+    <select data-testid="feature-picker" value={feature.id} onChange={event => {
+      const selected = features.find(option => option.id === event.target.value)
+      if (selected) setFeature(selected)
+    }}>
+      {features.map(option => <option key={option.id} value={option.id}>{tx(option.zh, option.en)}</option>)}
+    </select>
+  </label>
   const listRef = useRef<HTMLDivElement | null>(null)
   const atBottomRef = useRef(true)
   const branchChat = useBranchChat(session)
@@ -197,24 +215,25 @@ export function Conversation() {
   }
   return (
     <div className={css.conversation} data-testid="conversation">
-      {!hasKey && (
+      {chatVisible && !hasKey && (
         <div className={css.noKeyBanner}>
           <span>{tx('本项目使用 BYOK，需要配置你自己的 API Key 才能调用模型。', 'This app uses BYOK. Configure your own API key to use a model.')}</span>
           <button className={css.noKeyBtn} onClick={uiActions.openSettings}>{tx('打开设置', 'Open settings')}</button>
           <a className={css.noKeyLink} href="https://platform.deepseek.com/" target="_blank" rel="noopener noreferrer">{tx('获取 DeepSeek API Key', 'Get a DeepSeek API key')}</a>
         </div>
       )}
-      {backgroundConversationId && <div className={css.noKeyBanner} data-testid="background-generation">
+      {chatVisible && backgroundConversationId && <div className={css.noKeyBanner} data-testid="background-generation">
         <span>{backgroundConversationId === conversationId ? tx('其他路线正在生成', 'Another branch is generating') : tx('其他会话正在生成', 'Another chat is generating')}</span>
         <button className={css.noKeyBtn} onClick={() => {
           if (backgroundConversationId === conversationId) void branchChat.switchBranch(backgroundBranchId)
           else void setActiveBranch(backgroundConversationId, backgroundBranchId).then(() => sessionsActions.open(backgroundConversationId))
         }}>{tx('返回查看', 'View response')}</button>
       </div>}
-      {visibleSendError && !busy && <div className={css.errorBanner} role="alert" aria-live="assertive">{localizedErrorText(visibleSendError, 'Unable to send the message. Try again.')}</div>}
-      {forkError && <div className={css.errorBanner} role="alert">{forkError}</div>}
+      {chatVisible && visibleSendError && !busy && <div className={css.errorBanner} role="alert" aria-live="assertive">{localizedErrorText(visibleSendError, 'Unable to send the message. Try again.')}</div>}
+      {chatVisible && forkError && <div className={css.errorBanner} role="alert">{forkError}</div>}
       {session && promptPath && (<BranchBar
-        leadingControl={mobileNavigation}
+        leadingControl={<>{mobileNavigation}{featurePicker}</>}
+        chatVisible={chatVisible}
         trailingControl={<FullscreenButton />}
         conversationId={session.id}
         branches={branchChat.branches}
@@ -227,10 +246,14 @@ export function Conversation() {
         onChanged={() => void branchChat.refresh()}
         onModeChanged={async () => { await sessionsActions.reload(session.id); await branchChat.refresh() }}
       />)}
-      {(!session || !promptPath) && <div className={css.emptyHeader}>{mobileNavigation}<FullscreenButton /></div>}
+      {(!session || !promptPath) && <div className={css.emptyHeader}>{mobileNavigation}{featurePicker}<FullscreenButton /></div>}
+      {!chatVisible && <main className={css.emptyHero} data-testid="feature-placeholder" aria-label={tx(feature.zh, feature.en)}>
+        <h1>{tx(feature.zh, feature.en)}</h1>
+        <p>{tx('功能尚未开放。', 'Coming later.')}</p>
+      </main>}
       {/* Composer sits inside the scroll body, position:sticky bottom:0 (as in DSH), so the
           mobile browser's native focus scroll lifts it above the on-screen keyboard. */}
-      <div className={css.messagesShell}>
+      <div className={css.messagesShell} hidden={!chatVisible}>
       <div className={css.messages} data-testid="conversation-scroll" ref={listRef} onScroll={onScroll}>
         <div className={css.messagesInner} data-markdown-copy-scope="">
           {!session || messages.length === 0 ? (

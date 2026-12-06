@@ -12,6 +12,7 @@
 }
 
 .contextRow { display: flex; align-items: center; gap: 0.5rem; min-height: 28px; min-width: 0; }
+.bar[data-chat-visible="false"] :is(.contextRow, .summary, .modeError, .genUiError) { display: none; }
 .bar.withAction { position: relative; padding-right: 54px; min-height: 48px; box-sizing: border-box; }
 .bar.withAction:not(:has(.headerAction > *)) { padding-right: 0.75rem; }
 .headerAction { position: absolute; right: 6px; top: 4px; }
@@ -109,7 +110,7 @@
 .cardRatingStar[data-active="true"], .cardRatingStar:hover, .cardRatingStar:focus-visible { color: #d69b16; }
 .cardRatingStar:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; border-radius: 3px; }
 @media (max-width: 640px) {
-  .bar { padding: 0.375rem 0.625rem; column-gap: 0.375rem; }
+  .bar { padding: 0.375rem 0.625rem; column-gap: 0.25rem; }
   .bar.withAction { padding-right: 48px; }
   .bar.withAction:not(:has(.headerAction > *)) { padding-right: 0.625rem; }
   .contextRow { column-gap: 0.25rem; }

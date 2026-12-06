@@ -49,6 +49,17 @@ try {
   assert.equal(await history.getByText('分支2 原对话', { exact: true }).locator('..').getAttribute('aria-current'), 'true')
   await fork.click()
   await page.getByText('分支独有回答', { exact: true }).waitFor()
+  const feature = page.getByRole('combobox', { name: '功能' })
+  assert.deepEqual(await feature.locator('option').allTextContents(), ['对话', '阅读', '背词', '陪伴'])
+  await composer.fill('切换功能时暂存的草稿')
+  for (const [value, label] of [['reading', '阅读'], ['vocabulary', '背词'], ['companion', '陪伴']]) {
+    await feature.selectOption(value)
+    await page.getByRole('main', { name: label, exact: true }).waitFor()
+    assert.equal(await composer.isVisible(), false)
+  }
+  await feature.selectOption('chat')
+  await page.getByText('分支独有回答', { exact: true }).waitFor()
+  assert.equal(await composer.inputValue(), '切换功能时暂存的草稿')
   console.log('PASS independent fork chats, inherited request history, numbering, and reload')
 } finally {
   await browser.close()

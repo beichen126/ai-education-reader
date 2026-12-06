@@ -200,7 +200,9 @@ for (const size of [
   const genUiTrigger = contextBar.getByRole('button', { name: '切换 GenUI' })
   const modeBox = await modeTrigger.boundingBox()
   const genUiBox = await genUiTrigger.boundingBox()
-  assert(modeBox.y === genUiBox.y && modeBox.x < genUiBox.x, size.width + 'px mode and GenUI stay on the same line')
+  const featureBox = await contextBar.getByTestId('feature-picker').boundingBox()
+  assert(featureBox.y === modeBox.y && modeBox.y === genUiBox.y && featureBox.x < modeBox.x && modeBox.x < genUiBox.x,
+    size.width + 'px Feature, mode and GenUI stay on the same line ' + JSON.stringify({ featureBox, modeBox, genUiBox }))
   assert(await contextBar.getByRole('button', { name: '切换路线' }).count() === 0, size.width + 'px independent chats omit the legacy route switcher')
   await genUiTrigger.click()
   const genUiMenu = contextBar.getByRole('menu', { name: 'GenUI 生成选项' })

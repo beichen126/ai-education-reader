@@ -18,6 +18,7 @@ type Props = {
   leadingControl?: React.ReactNode
   trailingControl?: React.ReactNode
   contextSummary?: React.ReactNode
+  chatVisible: boolean
   conversationId: string
   branches: ConversationBranch[]
   activeBranchId?: string
@@ -39,7 +40,7 @@ const genUiOptions = [
 ] as const
 
 /** Route context for the active thread, including the mode used by future messages. */
-export function BranchBar({ conversationId, branches, activeBranchId, effectiveMessageCount, effectiveTransitions, busy, onSwitch, onChanged, onModeChanged, contextSummary, leadingControl, trailingControl }: Props) {
+export function BranchBar({ conversationId, branches, activeBranchId, effectiveMessageCount, effectiveTransitions, busy, onSwitch, onChanged, onModeChanged, contextSummary, leadingControl, trailingControl, chatVisible }: Props) {
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null)
   const [editId, setEditId] = useState<string | null>(null)
   const [editTitle, setEditTitle] = useState('')
@@ -257,7 +258,7 @@ export function BranchBar({ conversationId, branches, activeBranchId, effectiveM
   }
 
   return (
-    <div className={`${css.bar} ${trailingControl ? css.withAction : ''}`} role="navigation" aria-label={tx('会话上下文', 'Chat context')}>
+    <div className={`${css.bar} ${trailingControl ? css.withAction : ''}`} data-chat-visible={chatVisible} role="navigation" aria-label={tx('会话上下文', 'Chat context')}>
       {trailingControl && <div className={css.headerAction}>{trailingControl}</div>}
       {leadingControl}
       {branches.length > 0 && <div className={css.contextRow + ' ' + css.routeRow} data-testid="conversation-context-row">
