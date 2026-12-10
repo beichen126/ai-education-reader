@@ -138,7 +138,46 @@ try {
   await batch.click()
   assert.equal(await panel.locator('button[aria-current="true"]').innerText(), '旧批次')
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-  console.log('PASS vocabulary import, pronunciation, round tints, full-screen explanation, GenUI, follow-ups and narrow viewport')
+  await batch.click()
+  await batchAction('新建批次')
+  await panel.getByRole('combobox', { name: '主词表' }).selectOption('custom')
+  await panel.getByRole('textbox', { name: '自定义单词' }).fill('apple\nbanana\norange\npear\nplum')
+  await click('打乱顺序并开始筛选')
+  await panel.getByText('已筛选 0/5', { exact: true }).waitFor()
+  await mode.selectOption('all')
+  const attempts = new Map()
+  let releaseResponses
+  const held = new Promise(resolve => { releaseResponses = resolve })
+  let started
+  const threeStarted = new Promise(resolve => { started = resolve })
+  await page.route('https://vocabulary.example/v1/chat/completions', async route => {
+    const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    const word = JSON.parse(route.request().postDataJSON().messages[1].content).word
+    const count = (attempts.get(word) ?? 0) + 1
+    attempts.set(word, count)
+    if (attempts.size === 3) started()
+    await held
+    if (word === 'orange' && count === 1) return route.fulfill({ status: 503, headers, body: '{}' })
+    const event = JSON.stringify({ choices: [{ delta: { content: '后台讲解 ' + word }, finish_reason: 'stop' }] })
+    return route.fulfill({ headers, contentType: 'text/event-stream', body: 'data: ' + event + '\n\ndata: [DONE]\n\n' })
+  })
+  await click('一键讲解')
+  await panel.getByText('生成中 3 · 等待 1', { exact: true }).waitFor()
+  const timeout = setTimeout(releaseResponses, 10000)
+  try {
+    await Promise.race([threeStarted, held])
+    assert.equal(attempts.size, 3, 'three requests overlap and the saved apple is skipped')
+    await page.getByRole('combobox', { name: '功能' }).selectOption('chat')
+    await panel.waitFor({ state: 'detached' })
+  } finally { clearTimeout(timeout); releaseResponses() }
+  await page.getByRole('combobox', { name: '功能' }).selectOption('vocabulary')
+  await panel.getByRole('button', { name: '重试失败项（1）', exact: true }).click()
+  const orange = panel.locator('article').filter({ has: page.getByText('orange', { exact: true }) })
+  await orange.getByRole('button', { name: '查看讲解' }).click()
+  await explanation.getByText('后台讲解 orange', { exact: true }).waitFor()
+  assert.deepEqual(Object.fromEntries(attempts), { banana: 1, pear: 1, plum: 1, orange: 2 })
+  console.log('PASS vocabulary explanations, concurrency, background generation, persisted results and failed-item retry')
 } finally {
   await browser.close()
 }

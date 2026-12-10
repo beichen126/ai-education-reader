@@ -7,6 +7,7 @@ import { useBackTarget } from '../engine/back-navigation'
 import { loadVocabularyStudy, newRound, normalizeWord, subscribeVocabularyStudy, updateVocabularyStudy, type StudyBatch, type StudyRound, type VocabularyStudy } from './study-data'
 import { VocabularyExplanation } from './VocabularyExplanation'
 import { listExplainedWords } from './explanation-store'
+import { generateExplanations, openExplanation, retryExplanation, useExplanationStates } from './explanation-queue'
 import css from './vocabulary-study.module.css'
 import '../genui/vocabulary.module.css'
 
@@ -33,7 +34,9 @@ function readEntry(term: string): Promise<Entry | undefined> {
   return entries.then(rows => Object.hasOwn(rows, term) ? rows[term] : undefined)
 }
 
-function WordDetails({ word, hasExplanation, onExplain }: { word: string; hasExplanation: boolean; onExplain: (word: string) => void }) {
+function WordDetails({ word, hasExplanation, explanationState, onExplain }: {
+  word: string; hasExplanation: boolean; explanationState?: string; onExplain: (word: string) => void
+}) {
   const [detail, setDetail] = useState<{ word: string; entry?: Entry; error?: boolean }>()
   const speech = useReadAloud()
   const owner = 'vocabulary-study:' + word
@@ -52,7 +55,9 @@ function WordDetails({ word, hasExplanation, onExplain }: { word: string; hasExp
         {playing ? tx('停止朗读', 'Stop reading') : tx('朗读', 'Read aloud')}
       </Button>
       <Button size="sm" variant="outline" onClick={() => onExplain(word)}>
-        {hasExplanation ? tx('查看讲解', 'View explanation') : tx('生成讲解', 'Generate explanation')}
+        {explanationState === 'q' ? tx('等待讲解', 'Explanation queued') : explanationState === 'r' ? tx('讲解生成中', 'Generating explanation')
+          : explanationState === 'e' ? tx('重试讲解', 'Retry explanation')
+          : hasExplanation ? tx('查看讲解', 'View explanation') : tx('生成讲解', 'Generate explanation')}
       </Button>
     </div>
     {current?.entry?.[0] && <div className={css.phonetic}>/{current.entry[0]}/</div>}
@@ -176,6 +181,22 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
   const page = view === 'screen' ? 0 : Math.min(pages - 1, round?.pages[view] ?? 0)
   const learnedRounds = (wordIndex: number) => batch?.rounds.flatMap((stage, i) => stage.learned[wordIndex] ? [i + 1] : []) ?? []
   const screenRounds = view === 'screen' ? learnedRounds(screenIndex) : []
+  const visibleRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+  const visibleWords = view === 'screen' ? (batch ? [batch.words[screenIndex].word] : []) : visibleRows.map(row => row.word)
+  const explanationStates = useExplanationStates(visibleWords)
+  const fresh = visibleWords.filter(word => explanationStates.get(word) === '-' && !explainedWords.has(word))
+  const failures = visibleWords.filter(word => explanationStates.get(word) === 'e')
+  const running = visibleWords.filter(word => explanationStates.get(word) === 'r').length
+  const queued = visibleWords.filter(word => explanationStates.get(word) === 'q').length
+  function showExplanation(word: string) {
+    if (explanationStates.get(word) === 'e') retryExplanation(word)
+    else openExplanation(word)
+    setExplanationWord(word)
+  }
+  function wordDetails(word: string) {
+    const state = explanationStates.get(word)
+    return <WordDetails word={word} hasExplanation={state === 'd' || explainedWords.has(word)} explanationState={state} onExplain={showExplanation} />
+  }
   function decide(decision: 'know' | 'learn') {
     editRound((stage, owner) => {
       if (stage.started || Math.max(0, stage.screenIndex ?? owner.words.findIndex((_, i) => !stage.screened[i])) !== screenIndex) return
@@ -237,10 +258,18 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
       <div className={css.actions}><Button variant="primary" disabled={busy || !words.length} onClick={() => void createBatch()}>{tx('打乱顺序并开始筛选', 'Shuffle and start screening')}</Button> <span>{tx(`${words.length} 个词`, `${words.length} words`)}</span></div>
     </section>}
     {!setup && batch && round && <section className={css.group}>
+      {view !== 'screen' && visibleRows.length > 0 && <div className={css.actions}>
+        <Button variant="outline" disabled={!fresh.length} title={tx('生成本页尚无讲解的词', 'Generate explanations for new words on this page')}
+          onClick={() => generateExplanations(fresh)}>{tx('一键讲解', 'Explain this page')}</Button>
+        {!!failures.length && <Button variant="outline" onClick={() => failures.forEach(retryExplanation)}>
+          {tx(`重试失败项（${failures.length}）`, `Retry failed (${failures.length})`)}
+        </Button>}
+        {!!(queued || running) && <small role="status">{tx(`生成中 ${running} · 等待 ${queued}`, `Generating ${running} · Queued ${queued}`)}</small>}
+      </div>}
       {view === 'learn' && !round.started && screened < total && <p>{tx('完成筛选后即可开始本轮背诵。', 'Finish screening to start this round.')}</p>}
       {view === 'screen' ? <article className={css.word} data-learned={screenRounds.length > 0 || undefined} style={learnedStyle(screenRounds)}>
         <p>{screenIndex + 1} / {total}</p>
-        <WordDetails word={batch.words[screenIndex].word} hasExplanation={explainedWords.has(batch.words[screenIndex].word)} onExplain={setExplanationWord} />
+        {wordDetails(batch.words[screenIndex].word)}
         <LearnedRounds rounds={screenRounds} />
         <div className={css.actions}>
           <Button variant="outline" disabled={busy || screenIndex === 0} onClick={() => editRound(stage => { stage.screenIndex = screenIndex - 1 })}>{tx('上一词', 'Previous word')}</Button>
@@ -249,10 +278,10 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
           <Button variant="outline" disabled={busy || screenIndex + 1 >= total} onClick={() => editRound(stage => { stage.screenIndex = screenIndex + 1 })}>{tx('下一词', 'Next word')}</Button>
         </div>
       </article> : <>
-        {rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(({word, i}) => {
+        {visibleRows.map(({word, i}) => {
           const rounds = learnedRounds(i)
           return <article className={css.word} key={i} data-learned={rounds.length > 0 || undefined} style={learnedStyle(rounds)}>
-          <WordDetails word={word} hasExplanation={explainedWords.has(word)} onExplain={setExplanationWord} />
+          {wordDetails(word)}
           <LearnedRounds rounds={rounds} />
           {view === 'learn' && round.started && !round.complete && <Button size="sm" variant="outline" disabled={busy} aria-pressed={!!round.learned[i]} onClick={() => editRound(stage => {
             if (stage.complete || stage.screened[i] !== 'learn') return
@@ -281,8 +310,7 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
       {tx(`删除「${pendingDelete.name}」及该批次的全部轮次和背词进度？`, `Delete “${pendingDelete.name}” and all of its rounds and progress?`)}
       {status && <p role="alert">{status}</p>}
     </Modal>}
-    <VocabularyExplanation word={explanationWord} onClose={() => setExplanationWord(undefined)}
-      onAvailable={word => setExplainedWords(previous => previous.has(word) ? previous : new Set([...previous, word]))} />
+    <VocabularyExplanation word={explanationWord} onClose={() => setExplanationWord(undefined)} />
   </main>
 }
 
