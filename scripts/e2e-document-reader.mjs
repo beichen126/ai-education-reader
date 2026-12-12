@@ -208,7 +208,7 @@ assert(galleryTitle === '图片', 'H: gallery entry opens with 图片 title (got
 await page.getByRole('button', { name: '关闭' }).last().click()
 await page.waitForTimeout(200)
 await page.locator('[data-testid="sidebar-settings"]').click()
-await page.getByText('AI Education Reader · v' + APP_VERSION).waitFor({ state: 'visible', timeout: 10000 })
+await page.getByTitle('AI Education Reader', { exact: true }).filter({ hasText: 'v' + APP_VERSION }).waitFor({ state: 'visible', timeout: 10000 })
 await selectSettingsSection(page, 'general')
 assert(await page.locator('[data-testid="settings-pdf-navigation"]').isVisible(), 'H: settings exposes PDF navigation mode')
 await selectSettingsSection(page, 'general'); await page.locator('[data-testid="pdf-navigation-continuous"]').click()

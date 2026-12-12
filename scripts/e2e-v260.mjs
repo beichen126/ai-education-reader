@@ -70,7 +70,8 @@ try {
   }
   await page.locator('[data-testid="message-actions"]').nth(2).click()
   await page.locator('[data-testid="message-action-branch"]').click()
-  await summary.getByText(/0 images/).waitFor()
+  await page.getByText('Image batch 2 understood.', { exact: true }).waitFor({ state: 'hidden' })
+  await summary.filter({ hasText: /\d+ images/ }).waitFor({ state: 'hidden' })
   await page.getByTestId('history-session').getByText('Web research test', { exact: true }).click()
   await summary.getByText(/2 images/).waitFor()
   assert.deepEqual(legacySearchRequests, [], 'ordinary replies skip the retired search endpoints')
