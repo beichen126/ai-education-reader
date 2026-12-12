@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Modal } from '../dsh/primitives'
+import { FeatureIntro } from '../dsh/primitives/FeatureIntro'
 import { localizedErrorText, tx } from '../engine/locale'
 import { useSettings } from '../engine/settings-store'
 import { newStableId } from '../engine/types'
@@ -207,15 +208,18 @@ export function CompanionPanel({ leading }: { leading: ReactNode }) {
       {memoryStatus && !organizing && <span role="status">{memoryStatus}</span>}
     </div>}
     <div className={css.messages}>
-      {!character && <div className={css.empty}>
-        {workspace && <Button onClick={() => setDialog('settings')}>{tx('配置陪伴角色', 'Set up a character')}</Button>}
+      {!character && workspace && <div className={css.empty}>
+        <FeatureIntro feature="companion" title={tx('想和谁聊聊？', 'Who would you like to talk to?')}>
+          <Button variant="primary" onClick={() => setDialog('settings')}>{tx('配置陪伴角色', 'Set up a character')}</Button>
+        </FeatureIntro>
       </div>}
       {thread?.lines.map(line => <div className={line.role === 'user' ? css.user : css.reply} key={line.id}>
         {!!line.images?.length && <div className={css.photos}>{line.images.map(id => <SavedPhoto key={id} id={id} onOpen={setViewPhoto} />)}</div>}
         {line.text && <p>{line.text}</p>}
-        {line.recalled && <details className={css.trace}>
-          <summary>{tx('本轮记忆', 'Memories used')} · {line.recalled.length}{line.summaryUsed ? tx(' · 含对话摘要', ' · With chat summary') : ''}</summary>
-          {line.recalled.length ? <ul>{line.recalled.map(item => <li key={item.id}>{item.text || tx('记忆已删除', 'Memory deleted')}</li>)}</ul> : <span>{tx('本轮未带入记忆条目。', 'No memory entries were included.')}</span>}
+        {(!!line.recalled?.length || line.summaryUsed) && <details className={css.trace}>
+          <summary>{line.recalled?.length ? tx('本轮记忆 · ', 'Memories used · ') + line.recalled.length : tx('对话摘要', 'Chat summary')}</summary>
+          {line.summaryUsed && <span>{tx('已使用对话摘要', 'Chat summary used')}</span>}
+          {!!line.recalled?.length && <ul>{line.recalled.map(item => <li key={item.id}>{item.text || tx('记忆已删除', 'Memory deleted')}</li>)}</ul>}
         </details>}
       </div>)}
       {busy && <><p className={css.user}>{draft}</p><p className={css.reply}>{partial || tx('正在理解这条消息…', 'Preparing a reply…')}</p></>}
@@ -236,7 +240,7 @@ export function CompanionPanel({ leading }: { leading: ReactNode }) {
       <textarea aria-label={tx('陪伴消息', 'Companion message')} placeholder={tx('输入消息…', 'Write a message…')} maxLength={6000} rows={2} disabled={busy} value={draft}
         onChange={event => setDraft(event.target.value)} />
       {busy ? <Button type="button" variant="outline" onClick={() => active.current?.abort()}>{tx('停止', 'Stop')}</Button> :
-        <Button type="submit" disabled={!draft.trim() && !photos.length}>{tx('发送', 'Send')}</Button>}
+        <Button variant="primary" type="submit" disabled={!draft.trim() && !photos.length}>{tx('发送', 'Send')}</Button>}
     </form>}
     {dialog === 'settings' && workspace && <CompanionSettings workspace={workspace} character={character}
       onClose={() => setDialog(undefined)} busy={busy} commit={commit} />}
@@ -356,7 +360,7 @@ function CompanionSettings({ workspace, character, onClose, busy, commit }: {
     className={css.dialog} contentClassName={css.dialogContent} rootClassName={css.dialogLayer}
     footer={<>
       {saveStatus && <span role="status">{saveStatus}</span>}
-      <Button disabled={busy || saving || (creating && !!name.trim() && workspace.characters.length >= 100)} onClick={() => void save()}>{tx('保存配置', 'Save configuration')}</Button>
+      <Button variant="primary" disabled={busy || saving || (creating && !!name.trim() && workspace.characters.length >= 100)} onClick={() => void save()}>{tx('保存配置', 'Save configuration')}</Button>
     </>}>
     <div className={css.form} onChangeCapture={() => setSaveStatus('')}>
       {character && !creating && <Button size="sm" variant="outline" disabled={busy || workspace.characters.length >= 100} onClick={() => {
@@ -366,9 +370,10 @@ function CompanionSettings({ workspace, character, onClose, busy, commit }: {
       <label>{tx('角色设定', 'Character instructions')} <textarea maxLength={6000} rows={3} value={persona} onChange={event => setPersona(event.target.value)} /></label>
       <label>{tx('回复模型', 'Reply model')} <select value={replyProfile} onChange={event => setReplyProfile(event.target.value)}>{options(replyProfile)}</select></label>
       <label>{tx('动态记忆分析模型', 'Dynamic memory analysis model')} <select value={analysisProfile} onChange={event => setAnalysisProfile(event.target.value)}>{options(analysisProfile)}</select></label>
-      <small>{tx('分析模型读取本轮文字，提取值得保留的事实；本地识别模型可补充情绪、实体和记忆排序。', 'The analysis model extracts lasting facts from the current message. Local models improve emotion, entity recognition and memory ranking.')}</small>
-      <h3>{tx('本地文本模型', 'Local text models')}</h3>
-      <ul className={css.models}>{modelKinds.map(kind => <li key={kind}>
+      <small>{tx('整理记忆时，对话文本会发给分析模型。', 'Organizing memories sends chat text to the analysis model.')}</small>
+      <details className={css.localModels}>
+        <summary>{tx('本地文本模型', 'Local text models')} · {modelKinds.filter(kind => statuses[kind] === 'ready').length}/{modelKinds.length}</summary>
+        <ul className={css.models}>{modelKinds.map(kind => <li key={kind}>
         <span>{tx(...modelNames[kind])} · {localModels[kind].mb} MB</span>
         {statuses[kind] === 'ready' ? <span>{tx('已校验', 'Verified')}</span> :
           <Button variant="outline" size="sm" disabled={!!download.current} onClick={() => void install([kind])}>{
@@ -377,14 +382,15 @@ function CompanionSettings({ workspace, character, onClose, busy, commit }: {
           }</Button>}
       </li>)}</ul>
       <div className={css.modelActions}>
-        {download.current ? <Button variant="outline" onClick={() => download.current?.abort()}>{tx('停止', 'Stop')}</Button> :
-          <Button variant="outline" disabled={modelKinds.every(kind => statuses[kind] === 'ready')} onClick={() => void install(modelKinds)}>{tx('一键下载全部模型', 'Download all models')}</Button>}
         <Button variant="outline" disabled={!!download.current} onClick={() => void verify()}>{tx('校验本地模型', 'Verify local models')}</Button>
         {modelKinds.some(kind => statuses[kind] && statuses[kind] !== 'missing') && <Button variant="outline" disabled={!!download.current || busy} onClick={() => {
           unloadCompanionModels()
           void clearCompanionModels().then(() => { setStatuses({}); setProgress('') }).catch(error => setProgress(localizedErrorText(error, 'Could not remove model files.')))
         }}>{tx('移除本地模型', 'Remove local models')}</Button>}
       </div>
+      </details>
+      {download.current ? <Button variant="outline" onClick={() => download.current?.abort()}>{tx('停止', 'Stop')}</Button> :
+        !modelKinds.every(kind => statuses[kind] === 'ready') && <Button variant="outline" onClick={() => void install(modelKinds)}>{tx('一键下载全部模型', 'Download all models')}</Button>}
       {progress && <p role="status">{progress}</p>}
     </div>
   </Modal>

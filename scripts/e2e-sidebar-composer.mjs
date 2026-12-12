@@ -121,7 +121,7 @@ const addMatText = (await page.locator('[data-testid="empty-add-materials"]').te
 const openLibText = (await page.locator('[data-testid="empty-open-library"]').textContent()).trim()
 assert(addMatText === '添加资料', 'A4: 添加资料 CTA text (got ' + addMatText + ')')
 assert(openLibText === '打开资料库', 'A4: 打开资料库 CTA text (got ' + openLibText + ')')
-assert(await page.getByText('还没有学习内容。添加资料，或从资料库开始。').count() >= 1, 'A4: empty hero hint updated')
+assert(await page.getByTestId('composer-context-usage').count() === 0, 'A4: no empty token or image counters in a new chat')
 
 // ===== A5: 打开资料库 really opens the Document Library (real path) ======
 await page.locator('[data-testid="empty-open-library"]').click()
@@ -146,7 +146,7 @@ await page.waitForTimeout(400)
   assert(await page.locator('[data-testid="pdf-generate"]').count() === 1, 'A6: a PDF via 添加资料 opens the real PdfPanel flow (pdf-generate visible)')
   // It must NOT have been treated as an image attachment (no "已添加 N 张图片" for a PDF).
   assert(await page.getByText(/已添加 2 张图片/).count() === 0, 'A6: the PDF was not added as an image')
-  await page.locator('[data-testid="pdf-done"]').click().catch(() => {})
+  await page.getByRole('dialog', { name: 'PDF 本地预览' }).getByRole('button', { name: '关闭', exact: true }).click()
   await page.waitForTimeout(400)
 }
 

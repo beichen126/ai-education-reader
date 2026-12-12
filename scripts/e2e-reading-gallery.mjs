@@ -96,6 +96,13 @@ try {
   await page.keyboard.press('Escape')
   await ocr.waitFor()
   assert.equal(await gallery.getByTestId('viewer-next').count(), 0)
+  const blank = await browser.newPage({ viewport: { width: 320, height: 640 } })
+  await seedAndBoot(blank, {})
+  await blank.getByTestId('feature-picker').selectOption('reading')
+  const emptyGallery = blank.getByTestId('reading-gallery')
+  await emptyGallery.getByRole('button', { name: '打开资料库' }).click()
+  await blank.getByTestId('library-close').click()
+  await emptyGallery.getByText('当前会话还没有图片').waitFor()
   console.log('PASS reading opens project images first, supports toolbar/OCR at 320px, manages images, and uses chat-only images outside project mode')
 } finally {
   await browser.close()

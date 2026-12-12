@@ -9,6 +9,8 @@ try {
  await seedAndBoot(page,{settings:{apiKey:'deepseek-key',model:'deepseek-flash'}})
  await openSettings(page,'api')
  const profile=page.getByTestId('api-profiles'),name=profile.getByLabel('配置名称'),key=page.getByPlaceholder('sk-...'),model=page.getByPlaceholder('deepseek-flash',{exact:true}),select=profile.getByLabel('当前使用的配置')
+ assert.equal(await profile.getByRole('button',{name:'为当前配置命名',exact:true}).count(),0)
+ await profile.getByText('管理当前配置',{exact:true}).click()
  await profile.getByRole('button',{name:'为当前配置命名',exact:true}).click()
  await name.fill('DeepSeek 官方');await profile.getByRole('button',{name:'保存名称',exact:true}).click()
  await select.locator('option:checked').filter({hasText:'DeepSeek 官方'}).waitFor({state:'attached'})

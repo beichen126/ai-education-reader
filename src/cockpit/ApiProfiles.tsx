@@ -31,10 +31,16 @@ export function ApiProfiles({draft,onApply}:{draft:Settings;onApply:(settings:Se
   const id=crypto.randomUUID();await apply([...rows(),{id,name:label,config}],id)
  }
  return <section className={css.root} data-testid="api-profiles">
-  <div className={css.heading}><strong>{tx('当前使用的配置','Active configuration')}</strong><span className={dirty?css.dirty:css.saved}>{dirty?tx('有未保存修改','Unsaved changes'):tx('已保存','Saved')}</span></div>
+  <div className={css.heading}><strong>{tx('当前配置','Active configuration')}</strong>{dirty && <span className={css.dirty}>{tx('有未保存修改','Unsaved changes')}</span>}</div>
   <div className={css.switchRow}><select aria-label={tx('当前使用的配置','Active configuration')} value={currentId} disabled={disabled||!!mode||!!pending} onChange={e=>switchTo(e.target.value)}>{rows().map(p=><option key={p.id} value={p.id}>{p.id===currentId?currentName:p.name}</option>)}</select><Button variant="outline" disabled={disabled||!!mode||!!pending} onClick={()=>dirty?setPending({create:true}):begin('new')}>{tx('添加配置','Add configuration')}</Button></div>
-  <p className={css.hint}>{tx('下方填写的是这份配置的连接参数。修改后点击「保存 API 设置」生效。','The connection fields below belong to this configuration. Apply changes with “Save API settings”.')}</p>
-  <div className={css.manage}><Button size="sm" disabled={disabled||!!pending} onClick={()=>begin('copy')}>{tx('复制当前配置','Duplicate configuration')}</Button><Button size="sm" disabled={disabled||!!pending} onClick={()=>begin('rename')}>{current?tx('重命名','Rename'):tx('为当前配置命名','Name this configuration')}</Button><Button size="sm" disabled={disabled||profiles.length<2||!!pending} onClick={()=>begin('delete')}>{tx('删除','Delete')}</Button></div>
+  <details className={css.manage}>
+   <summary>{tx('管理当前配置','Manage configuration')}</summary>
+   <div className={css.actions}>
+    <Button size="sm" disabled={disabled||!!pending} onClick={()=>begin('copy')}>{tx('复制当前配置','Duplicate configuration')}</Button>
+    <Button size="sm" disabled={disabled||!!pending} onClick={()=>begin('rename')}>{current?tx('重命名','Rename'):tx('为当前配置命名','Name this configuration')}</Button>
+    <Button size="sm" disabled={disabled||profiles.length<2||!!pending} onClick={()=>begin('delete')}>{tx('删除','Delete')}</Button>
+   </div>
+  </details>
   {pending&&<div className={css.editor} role="group" aria-label={tx('未保存的修改','Unsaved changes')}><strong>{tx('先处理当前配置的修改','Save your changes first?')}</strong><p className={css.hint}>{tx('当前表单还没有保存。请选择保存后继续，或放弃这些修改。','The current form has unsaved changes. Save them or discard them before continuing.')}</p><div className={css.actions}><Button variant="primary" disabled={disabled} onClick={()=>void resolvePending(true)}>{tx('保存并继续','Save and continue')}</Button><Button variant="outline" disabled={disabled} onClick={()=>void resolvePending(false)}>{tx('放弃修改并继续','Discard and continue')}</Button><Button disabled={disabled} onClick={()=>setPending(null)}>{tx('取消','Cancel')}</Button></div></div>}
   {mode&&<div className={css.editor} role="group" aria-label={mode==='new'?tx('添加配置','Add configuration'):mode==='copy'?tx('复制当前配置','Duplicate configuration'):mode==='rename'?tx('重命名配置','Rename configuration'):tx('删除配置','Delete configuration')}>
    <strong>{mode==='new'?tx('添加一份独立配置','Add an independent configuration'):mode==='copy'?tx('复制当前表单的参数','Duplicate the current form'):mode==='rename'?tx('修改配置名称','Change the configuration name'):tx('删除「','Delete “')+currentName+tx('」','”')}</strong>
@@ -44,7 +50,6 @@ export function ApiProfiles({draft,onApply}:{draft:Settings;onApply:(settings:Se
    {mode==='new'&&<><label className={css.field}>{tx('服务类型','Service type')}<select aria-label={tx('新配置服务类型','New service type')} disabled={disabled} onChange={e=>{setKey('');if(e.target.value==='deepseek'){setEndpoint('https://api.deepseek.com');setModel('deepseek-flash')}else if(e.target.value==='teamo'){setEndpoint('https://api.teamorouter.com/v1');setModel('')}else{setEndpoint('');setModel('')}}}><option value="deepseek">DeepSeek</option><option value="teamo">TeamoRouter</option><option value="custom">{tx('其他兼容 API','Other compatible API')}</option></select></label><label className={css.field}>API Base URL<Input aria-label={tx('新配置服务地址','New endpoint')} value={endpoint} disabled={disabled} onChange={e=>setEndpoint(e.target.value)}/></label><label className={css.field}>API Key<Input aria-label={tx('新配置 API Key','New API key')} type="password" autoComplete="off" value={apiKey} disabled={disabled} onChange={e=>setKey(e.target.value)}/></label><label className={css.field}>{tx('模型 ID','Model ID')}<Input aria-label={tx('新配置模型','New model')} value={model} disabled={disabled} placeholder={tx('填写服务商提供的模型 ID','Model ID from your provider')} onChange={e=>setModel(e.target.value)}/></label></>}
    <div className={css.actions}><Button variant="primary" disabled={disabled||!name.trim()} onClick={()=>void submit()}>{mode==='rename'?tx('保存名称','Save name'):mode==='copy'?tx('复制并启用','Duplicate and use'):tx('保存并启用','Save and use')}</Button><Button disabled={disabled} onClick={()=>{setMode(null);setError('')}}>{tx('取消','Cancel')}</Button></div></>}
   </div>}
-  <p className={css.hint}>{tx('完整备份会省略 API Key。','Full backups exclude API keys.')}</p>
   {error&&<p role="alert" className={css.error}>{error}</p>}{status&&<p role="status" className={css.hint}>{status}</p>}
  </section>
 }

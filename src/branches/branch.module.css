@@ -20,6 +20,7 @@
 .routeRow { order: 1; }
 .genUiRow { order: 2; }
 .summary { order: 3; margin-left: auto; min-width: 0; max-width: 100%; }
+.summary:empty { display: none; }
 .genUiError { order: 4; flex-basis: 100%; color: var(--dsw-alias-state-error-primary); }
 .contextRow button[aria-haspopup="menu"] { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .activeMode { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-primary); }

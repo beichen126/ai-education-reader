@@ -17,6 +17,8 @@ import { deleteUnreferencedAttachments } from '../engine/attachment-service'
 import { usableOcrPage } from '../api/deepseek-ocr'
 import type { MaterialModes } from '../engine/types'
 import { Modal, Button } from '../dsh/primitives'
+import { FeatureIntro } from '../dsh/primitives/FeatureIntro'
+import { documentUiActions } from '../documents/document-ui-store'
 import { timestamp, type YoutubeTranscript } from '../youtube/transcript'
 import { useBranchChat } from '../cockpit/use-branch-chat'
 import { branchThreadKey, useDraftImageIds, useDraftMaterialModes } from '../engine/draft-store'
@@ -297,6 +299,7 @@ function GalleryContent({ state: g, reading, openViewer, showList }: {
   const galleryLabel = project ? tx('项目资料', 'Project materials') : tx('图片资料', 'Image materials')
   if (reading && viewer) return <main className={css.reading} aria-label={tx('阅读', 'Reading')} data-testid="reading-gallery">{viewer}</main>
   const listView = g.view === 'list' || !!reading
+  const emptyReading = reading && !project && !loading && !count && !transcripts.length
   return (
     <div ref={dialogRef} tabIndex={reading ? undefined : -1} role={reading ? 'main' : 'dialog'} aria-modal={reading ? undefined : true} aria-label={reading ? tx('阅读', 'Reading') : galleryLabel} className={reading ? css.reading : css.overlay} data-testid={reading ? 'reading-gallery' : 'gallery'}
       onKeyDown={reading ? event => {
@@ -312,16 +315,16 @@ function GalleryContent({ state: g, reading, openViewer, showList }: {
             <button type="button" className={css.closeBtn} disabled={busy} onClick={leaveReading}>{tx('退出阅读', 'Exit reading')}</button>
           </div>
         </div>}
-        <div className={css.headInner}>
+        {!emptyReading && <div className={css.headInner}>
           <div className={css.heading}>
-            <span className={css.title}>{project ? tx('项目资料', 'Project materials') : transcripts.length ? count ? tx('图片与转写稿', 'Images and transcripts') : tx('转写稿', 'Transcripts') : tx('图片', 'Images')}</span>
+            <span className={css.title} title={project?.name}>{project ? project.name + ' · ' + tx('项目资料', 'Project materials') : transcripts.length ? count ? tx('图片与转写稿', 'Images and transcripts') : tx('转写稿', 'Transcripts') : tx('图片', 'Images')}</span>
             {count > 0 && <span className={css.count} data-testid="gallery-count">{tx('共 ' + count + ' 张', count + ' total')}</span>}
           </div>
           <div className={css.headActions}>
             {count > 0 && listView && <MediaInvertButton pressed={inverted} className={css.closeBtn} />}
             {!reading && <button type="button" className={css.closeBtn} onClick={galleryActions.close}>{tx('关闭', 'Close')}</button>}
           </div>
-        </div>
+        </div>}
         {project && listView && (selection || !!sharedIds?.length) && (
           <div className={css.selectionBar}>
             {selection ? <>
@@ -346,13 +349,18 @@ function GalleryContent({ state: g, reading, openViewer, showList }: {
         {listView && notice && <p className={css.materialStatus} role="status">{notice}</p>}
       </div>
       {loading ? <div className={css.empty} role="status">{tx('正在读取图片资料…', 'Loading images…')}</div> :
+        emptyReading ? <div className={css.empty}>
+          <FeatureIntro feature="reading" title={tx('当前会话还没有图片', 'No images in this chat')}>
+            <Button variant="primary" onClick={() => documentUiActions.openLibrary()}>{tx('打开资料库', 'Open library')}</Button>
+          </FeatureIntro>
+        </div> :
         !project && count === 0 && !transcripts.length ? <div className={css.empty}>{tx('当前会话暂无图片或转写稿', 'No images or transcripts in this chat')}</div> :
         g.view === 'list' || !count ? (
           <div className={css.galleryScroll}>
             {project && <section aria-label={tx('项目资料', 'Project materials')}>
               <div className={css.projectSectionHeader}>
-                <h2>{project.name} · {tx('项目资料', 'Project materials')}</h2>
-                <p>{managing ? tx('选择要从项目移出的资料。', 'Select materials to remove from this project.') : ownedChat ? tx('点＋加入草稿，或多选后指定发送 OCR 文本或原图。', 'Use ＋ to add one item to the draft, or choose OCR or original images for multiple items.') : tx('打开该项目的会话后即可选资料加入提问。', 'Open a chat in this project to add materials to a question.')}</p>
+                {managing && <p>{tx('选择要从项目移出的资料。', 'Select materials to remove from this project.')}</p>}
+                {!ownedChat && !selection && !!sharedIds?.length && <p>{tx('进入项目会话后可选资料提问。', 'Open a project chat to use these materials.')}</p>}
                 {project.archivedAt === undefined && <div hidden={!!selection}><ProjectMaterialImport key={project.id} projectId={project.id} projectName={project.name} /></div>}
               </div>
               {projectImageIds.length > 0 && <div className={css.grid}>{projectImageIds.map(renderProjectImage)}</div>}

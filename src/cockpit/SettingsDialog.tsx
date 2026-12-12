@@ -220,8 +220,11 @@ export function SettingsDialog() {
   return (
     <Modal open headless onClose={uiActions.closeSettings} title={tx('设置', 'Settings')} className={css.settingsDialog} rootClassName={css.settingsOverlay}>
       <div className={css.settingsFixedHeader}>
-        <div className={css.settingsTitleRow}><h2>{tx('设置','Settings')}</h2><button type="button" className={css.keyToggle} aria-label={tx('关闭','Close')} onClick={uiActions.closeSettings}>×</button></div>
-        <div className={css.settingsVersion}>{APP_NAME} · v{__APP_VERSION__}</div>
+        <div className={css.settingsTitleRow}>
+          <h2>{tx('设置','Settings')}</h2>
+          <span className={css.settingsVersion} title={APP_NAME}>v{__APP_VERSION__}</span>
+          <button type="button" className={css.keyToggle} aria-label={tx('关闭','Close')} onClick={uiActions.closeSettings}>×</button>
+        </div>
         <div className={css.settingsNav} role="tablist" aria-label={tx('设置分类','Settings sections')}>
           {(['api','general','security','help'] as const).map((key,i)=><button type="button" role="tab" id={'settings-tab-'+key} aria-controls={'settings-section-'+key} key={key} data-testid={'settings-nav-'+key} aria-selected={section===key} tabIndex={section===key?0:-1} onClick={()=>navigateSection(key)} onKeyDown={event=>{
             const keys: Section[]=['api','general','security','help']
@@ -234,10 +237,9 @@ export function SettingsDialog() {
       <div ref={scrollRef} className={css.settingsScroll} data-testid="settings-panel-scroll">
       <section id="settings-section-api" role="tabpanel" aria-labelledby="settings-tab-api" hidden={section!=='api'} className={css.settingsSection}>
       <div className={css.byokBlock} data-testid="settings-byok">
-        <div className={css.byokTitle}>{tx('API Key 接入', 'BYOK (bring your own API key)')}</div>
-        <div className={css.settingsHint}>{tx('填写服务地址、API Key 和模型。Key 仅保存在此浏览器，调用由服务商计费。', 'Enter your endpoint, API key and model. Keys stay in this browser; provider usage is billed separately.')}</div>
-        <a className={css.byokLink} href="https://platform.deepseek.com/" target="_blank" rel="noopener noreferrer" data-testid="settings-deepseek-link">{tx('打开 DeepSeek 开放平台获取 API Key', 'Get an API key from DeepSeek')}</a>
-        <a className={css.byokLinkSub} href="https://api-docs.deepseek.com/zh-cn/" target="_blank" rel="noopener noreferrer">{tx('DeepSeek API 文档', 'DeepSeek API documentation')}</a>
+        <div className={css.settingsHint}>{tx('密钥保存在本机，调用由服务商计费。', 'Keys stay on this device. Your provider bills for usage.')}</div>
+        <a href="https://platform.deepseek.com/" target="_blank" rel="noopener noreferrer" data-testid="settings-deepseek-link">{tx('获取 DeepSeek 密钥', 'Get a DeepSeek key')}</a>
+        <a href="https://api-docs.deepseek.com/zh-cn/" target="_blank" rel="noopener noreferrer">{tx('API 文档', 'API docs')}</a>
       </div>
       <ApiProfiles draft={{...s,apiBaseUrl:base,apiKey:key,model}} onApply={next=>{setBase(next.apiBaseUrl);setKey(next.apiKey);setModel(next.model);setShowKey(false);setTest(null);setTestOk(null);setSaved(false)}} />
       <div className={css.field}><label htmlFor="settings-api-base">API Base URL</label><Input id="settings-api-base" className={css.fieldInput} value={base} onChange={e => setBase(e.target.value)} placeholder={DEFAULT_SETTINGS.apiBaseUrl} /></div>
@@ -257,7 +259,7 @@ export function SettingsDialog() {
         <div className={css.testResult} data-ok="false" data-testid="settings-mutation-error">{localizedErrorText(mutation.error, 'Failed to save settings.')}</div>
       )}
       {test && <div className={css.testResult} data-ok={testOk === undefined ? undefined : String(testOk)}>{test}</div>}
-      <div className={css.settingsHint}>{tx('仅检查模型列表。', 'Checks the model list only; no chats, images or documents are sent.')}</div>
+      {test && <div className={css.settingsHint}>{tx('仅检查模型列表。', 'Only the model list is checked.')}</div>}
       <ApiConfigTransfer hasImageDraft={() => webImageDraftRef.current} />
       <WebImageSettings saveRef={saveWebImagesRef} dirtyRef={webImageDraftRef} />
       </section>
@@ -269,7 +271,6 @@ export function SettingsDialog() {
           <button type="button" className={css.appearanceOpt} data-testid="appearance-light" aria-pressed={s.appearance === 'light'} data-selected={s.appearance === 'light'} onClick={() => void setAppearance('light')}>{tx('浅色', 'Light')}</button>
           <button type="button" className={css.appearanceOpt} data-testid="appearance-dark" aria-pressed={s.appearance === 'dark'} data-selected={s.appearance === 'dark'} onClick={() => void setAppearance('dark')}>{tx('深色', 'Dark')}</button>
         </div>
-        <div className={css.settingsHint}>{tx('选择后自动保存。', 'Saved automatically.')}</div>
       </div>
       <div className={css.exportSection} data-testid="settings-pdf-navigation">
         <div className={css.exportTitle} id="settings-pdf-navigation-label">{tx('PDF 阅读方式', 'PDF reading mode')}</div>
@@ -277,7 +278,6 @@ export function SettingsDialog() {
           <button type="button" role="radio" className={css.appearanceOpt} data-testid="pdf-navigation-paged" aria-checked={pdfNavigationMode === 'paged'} aria-busy={pdfBusy || undefined} data-selected={pdfNavigationMode === 'paged'} onClick={() => choosePdfNavigation('paged')}>{tx('单页翻页', 'Single page')}</button>
           <button type="button" role="radio" className={css.appearanceOpt} data-testid="pdf-navigation-continuous" aria-checked={pdfNavigationMode === 'continuous'} aria-busy={pdfBusy || undefined} data-selected={pdfNavigationMode === 'continuous'} onClick={() => choosePdfNavigation('continuous')}>{tx('连续上下滚动', 'Continuous scroll')}</button>
         </div>
-        <div className={css.settingsHint}>{tx('自动保存，切换时保留当前页。', 'Saved automatically. Continuous mode renders only nearby pages, can be switched at any time, and keeps the current page. Static message images are unaffected.')}</div>
         {pdfFailure && (
           <div className={css.testResult} data-ok="false" data-testid="settings-pdf-navigation-error">
             {tx('阅读方式保存失败：', 'Failed to save reading mode: ')}{pdfFailure.message}
@@ -299,15 +299,13 @@ export function SettingsDialog() {
             </Button>
           ))}
         </div>
-        <div className={css.settingsHint}>{tx('按分类管理提示词与系统协议。', 'Open prompt management to view, edit, duplicate, or disable prompts by category. System protocols appear only in its System protocols category.')}</div>
       </div>
       <div className={css.exportSection}>
-        <div className={css.exportTitle}>{tx('对话阅读位置','Conversation reading position')}</div>
+        <div className={css.exportTitle}>{tx('对话','Chat')}</div>
         <label className={css.speechRateRow}>
           <input type="checkbox" data-testid="settings-remember-reading-position" checked={s.rememberReadingPosition===true} disabled={mutation.status==='pending'} onChange={event=>{void patchSettings({rememberReadingPosition:event.target.checked}).catch(()=>{})}} />
           <span>{tx('记住上次阅读位置','Remember last reading position')}</span>
         </label>
-        <div className={css.settingsHint}>{tx('在本机记住各会话的阅读位置。','On by default. Saves every 10 seconds and when leaving. Each chat and branch is remembered in this browser.')}</div>
         {mutation.status==='error' && mutation.error && <div className={css.testResult} data-ok="false">{localizedErrorText(mutation.error,'Unable to save this setting. Please retry.')}</div>}
       </div>
       <div className={css.exportSection} data-testid="settings-language">
@@ -337,7 +335,6 @@ export function SettingsDialog() {
         <label className={css.speechRateRow}><span>{tx('循环播放','Loop until stopped')}</span><input type="checkbox" aria-label={tx('循环播放','Loop playback')} checked={s.speechLoop===true} disabled={mutation.status==='pending'} onChange={e=>{void patchSettings({speechLoop:e.target.checked}).catch(()=>{})}}/></label>
         <label className={css.speechRateRow}><span>{tx('高亮朗读过的选区', 'Highlight read-aloud selections')}</span><input type="checkbox" checked={s.highlightSpokenSelection===true} disabled={mutation.status==='pending'} onChange={event=>{void patchSettings({highlightSpokenSelection:event.target.checked}).catch(()=>{})}} /></label>
         {s.highlightSpokenSelection && <div className={css.settingsHint}>{tx('双击高亮文字可重播。','Double-click highlighted text to replay.')}</div>}
-        <div className={css.settingsHint}>{tx('双击或双点高亮文字即可重播。', 'Double-click or double-tap highlighted text to replay it.')}</div>
         <SpeechCacheControl />
         {mutation.status==='error' && mutation.error && <div className={css.testResult} data-ok="false" data-testid="settings-general-error">{localizedErrorText(mutation.error,'Unable to save general settings. Please retry.')}</div>}
       </div>
@@ -370,7 +367,11 @@ export function SettingsDialog() {
         <div className={css.exportRow}>
           <label className={css.importBtn}><span>{tx('导入备份 ZIP / JSON', 'Import ZIP / JSON backup')}</span><input type="file" accept=".zip,.json,application/zip,application/json" hidden disabled={busy} onChange={e => { onImportFile(e.target.files?.[0]); e.target.value = '' }} /></label>
         </div>
-        <div className={css.settingsHint}>{tx('完整备份包含会话、附件、PDF、目录历史版本、笔记、分支、提示词、标记、历史学习记录和界面设置。备份不含 API Key，可用于迁移到其他浏览器，也兼容旧版 JSON 备份。', 'A complete backup includes chats, attachments, PDFs, outline history, notes, branches, prompts, marks, past study records and UI settings. Backups exclude API keys and can be used to move to another browser. Legacy JSON backups remain supported.')}</div>
+        <div className={css.settingsHint}>{tx('完整备份不含 API Key。', 'Complete backups exclude API keys.')}</div>
+        <details className={css.moreInfo}>
+          <summary>{tx('备份包含哪些数据？', 'What is included?')}</summary>
+          {tx('包含会话、附件、PDF、目录历史、笔记、分支、提示词、标记、学习记录、背词批次、陪伴数据和界面设置。单词讲解记录仅保留在本机。', 'Includes chats, attachments, PDFs, outline history, notes, branches, prompts, marks, study records, word batches, companion data and UI settings. Word explanation history stays on this device.')}
+        </details>
         {msg && <div className={css.testResult} data-ok="false">{msg}</div>}
       </div>
       <div className={css.storageSection} data-testid="data-safety-center">
@@ -397,6 +398,8 @@ export function SettingsDialog() {
           )}
           {safety?.quotaLevel === 'critical' && <div className={css.safetyWarning}>{tx('本站已使用浏览器配额的 90% 以上。请立即导出备份，并删除不再需要的大文件。', 'This site is using over 90% of its browser quota. Export a backup now and remove large files you no longer need.')}</div>}
           {safety?.backupState !== 'fresh' && <div className={css.safetyWarning}>{tx('当前没有近期完整备份。浏览器数据被清理后无法由本项目恢复。', 'There is no recent complete backup. This app cannot recover data after browser storage is cleared.')}</div>}
+          <details className={css.moreInfo}>
+          <summary>{tx('存储明细', 'Storage details')}</summary>
           <div className={css.storageRows}>
             <div className={css.storageRow}><span className={css.storageLabel}>{tx('文件存储', 'File storage')}</span><span className={css.storageValue}>{storage.opfsSupported ? tx('OPFS（推荐）', 'OPFS (recommended)') : tx('IndexedDB 兼容模式', 'IndexedDB compatibility mode')}</span></div>
             <div className={css.storageRow}><span className={css.storageLabel}>{tx('持久化存储', 'Persistent storage')}</span><span className={css.storageValue}>{storage.storagePersistent === undefined ? tx('不支持', 'Unsupported') : (storage.storagePersistent ? tx('已授予', 'Granted') : tx('未授予', 'Not granted'))}</span></div>
@@ -411,11 +414,11 @@ export function SettingsDialog() {
             <div className={css.storageRow}><span className={css.storageLabel}>{tx('本地数据合计（附件 + 文档）', 'Local data total (attachments + documents)')}</span><span className={css.storageValue}>{formatBytes(storage.totalBytes)}</span></div>
             <div className={css.storageRow}><span className={css.storageLabel}>{tx('浏览器存储配额', 'Browser storage quota')}</span><span className={css.storageValue}>{storage.originQuotaBytes !== undefined ? formatBytes(storage.originQuotaBytes) : tx('浏览器未提供', 'Unavailable')}</span></div>
           </div>
+          </details>
           </>
         )}
-        <div className={css.storageHint}>{tx('安全检查只读取元数据，不读取 PDF/图片正文，也不会清理或上传数据。持久化保护由浏览器决定，不能替代备份。', 'The safety check reads metadata only, not PDF/image contents, and never deletes or uploads data. Browser persistence is best-effort and does not replace backups.')}</div>
+        <div className={css.storageHint}>{tx('检查仅在本机读取元数据。持久化保护不能替代备份。', 'Checks use local metadata only. Persistent storage does not replace a backup.')}</div>
         <div className={css.settingsActions}>
-          <Button variant="outline" disabled={busy} onClick={onExportBackup}>{tx('立即备份', 'Back up now')}</Button>
           {storage?.storagePersistent === false && <Button variant="outline" disabled={persistBusy} onClick={() => void onRequestPersistence()}>{persistBusy ? tx('正在申请…', 'Requesting…') : tx('申请持久化保护', 'Request protection')}</Button>}
           <Button variant="outline" disabled={storageState === 'loading'} onClick={() => void loadStorage()}>{tx('重新检查', 'Run check again')}</Button>
         </div>
@@ -429,17 +432,13 @@ export function SettingsDialog() {
       </div>
       </section>
       <section id="settings-section-help" role="tabpanel" aria-labelledby="settings-tab-help" hidden={section!=='help'} className={css.settingsSection}>
-        <div className={css.helpIntro}>
-          <h3>{tx('帮助与说明','Help and documentation')}</h3>
-          <p>{tx('从添加资料开始，把阅读、追问和复习串起来。以下操作都可以在当前浏览器中完成。','Start with your materials, then read, ask questions and review. All the steps below are available in this browser.')}</p>
-        </div>
         <div className={css.helpContent} data-testid="settings-help-content">
           <article>
             <h4>{tx('快速开始','Quick start')}</h4>
             <ol>
               <li>{tx('在“API 配置”中填写服务地址、API Key 和模型，保存后可检查配置。应用不附带模型额度。','Enter your service URL, API key and model under API, save, then check the configuration. Model credits are not included.')}</li>
               <li>{tx('新建对话，点击输入框旁的资料按钮：从“本地文件”打开图片或 PDF，或从“资料库”选择已有资料。','Create a chat. Use the materials button beside the composer to open images or a PDF from Local files, or select existing materials from Library.')}</li>
-              <li>{tx('选择需要的 PDF 页或章节，加入对话后提问；顶部可以切换会话模式和路线。','Choose PDF pages or chapters, add them to the chat and ask a question. Change the conversation mode or route in the header.')}</li>
+              <li>{tx('选择 PDF 页或章节，加入提问草稿后发送。顶部可切换会话模式和 GenUI。','Add PDF pages or chapters to your draft, then send your question. Switch chat mode and GenUI in the header.')}</li>
             </ol>
           </article>
           <article>

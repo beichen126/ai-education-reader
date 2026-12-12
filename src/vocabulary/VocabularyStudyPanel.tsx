@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Button, Modal } from '../dsh/primitives'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Button, IconCheckOutline16, IconChevronLeftOutline14, IconChevronRightOutline14, Modal } from '../dsh/primitives'
 import { tx } from '../engine/locale'
 import { newStableId } from '../engine/types'
 import { readAloud, stopReadAloud, useReadAloud } from '../speech/read-aloud'
@@ -34,9 +34,7 @@ function readEntry(term: string): Promise<Entry | undefined> {
   return entries.then(rows => Object.hasOwn(rows, term) ? rows[term] : undefined)
 }
 
-function WordDetails({ word, hasExplanation, explanationState, onExplain }: {
-  word: string; hasExplanation: boolean; explanationState?: string; onExplain: (word: string) => void
-}) {
+function WordDetails({ word }: { word: string }) {
   const [detail, setDetail] = useState<{ word: string; entry?: Entry; error?: boolean }>()
   const speech = useReadAloud()
   const owner = 'vocabulary-study:' + word
@@ -49,22 +47,24 @@ function WordDetails({ word, hasExplanation, explanationState, onExplain }: {
     return () => { cancelled = true; stopReadAloud(owner) }
   }, [word, owner])
   const current = detail?.word === word ? detail : undefined
+  const audioLabel = playing ? tx('停止朗读', 'Stop reading') : tx('朗读', 'Read aloud')
   return <>
-    <div className={css.wordHeading}><strong lang="en">{word}</strong>
-      <Button size="sm" variant="outline" onClick={() => playing ? stopReadAloud(owner) : readAloud(word, owner, { repeats: 1, loop: false, inline: true })}>
-        {playing ? tx('停止朗读', 'Stop reading') : tx('朗读', 'Read aloud')}
-      </Button>
-      <Button size="sm" variant="outline" onClick={() => onExplain(word)}>
-        {explanationState === 'q' ? tx('等待讲解', 'Explanation queued') : explanationState === 'r' ? tx('讲解生成中', 'Generating explanation')
-          : explanationState === 'e' ? tx('重试讲解', 'Retry explanation')
-          : hasExplanation ? tx('查看讲解', 'View explanation') : tx('生成讲解', 'Generate explanation')}
+    <div className={css.wordHeading}>
+      <div>
+        <strong lang="en">{word}</strong>
+        {current?.entry?.[0] && <div className={css.phonetic}>/{current.entry[0]}/</div>}
+      </div>
+      <Button className={css.audio} aria-label={audioLabel} title={audioLabel} aria-pressed={playing}
+        aria-busy={playing && speech.status === 'loading'} onClick={() => playing ? stopReadAloud(owner) : readAloud(word, owner, { repeats: 1, loop: false, inline: true })}>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M11 4 5 9H2v6h3l6 5V4Z" />{playing ? <path d="M16 8v8m4-8v8"/> : <path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>}
+        </svg>
       </Button>
     </div>
-    {current?.entry?.[0] && <div className={css.phonetic}>/{current.entry[0]}/</div>}
     <div className={css.meaning}>{current?.entry?.[1] || (current?.error
       ? tx('词典读取失败。', 'Dictionary could not be loaded.')
       : current ? tx('离线词典未收录释义。', 'No offline definition.') : tx('正在查词…', 'Looking up…'))}</div>
-    {speech.owner === owner && <small role="status">{speech.error || (speech.status === 'loading' ? tx('正在准备音频…', 'Preparing audio…') : speech.status === 'speaking' ? tx('朗读中', 'Playing') : '')}</small>}
+    {speech.owner === owner && speech.error && <div role="status">{speech.error}</div>}
   </>
 }
 
@@ -86,13 +86,14 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
   const [excluded, setExcluded] = useState<Array<keyof Catalog>>([])
   const [custom, setCustom] = useState('')
   const [setup, setSetup] = useState(false)
+  const panel = useRef<HTMLDivElement>(null)
   const [pendingDelete, setPendingDelete] = useState<StudyBatch>()
   const batchMenu = useRef<HTMLDetailsElement>(null)
   const [batchMenuOpen, setBatchMenuOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const [explanationWord, setExplanationWord] = useState<string>()
-  const [explainedWords, setExplainedWords] = useState<Set<string>>(() => new Set())
+  const [explainedWords, setExplainedWords] = useState<Set<string>>()
   const batch = study?.batches.find(item => item.id === study.activeBatchId)
   function closeBatchMenu(restoreFocus = false) {
     const menu = batchMenu.current
@@ -101,6 +102,7 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
     if (restoreFocus) menu.querySelector('summary')?.focus()
   }
   useBackTarget(batchMenuOpen, () => closeBatchMenu(true), 20)
+  useBackTarget(setup && !!batch, () => setSetup(false), 10)
   useEffect(() => {
     if (!batchMenuOpen) return
     const outside = (event: PointerEvent) => {
@@ -117,8 +119,8 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
     void loadVocabularyStudy().then(value => { if (!cancelled) setStudy(current => current ?? value) },
       () => { if (!cancelled) setStatus(tx('背词进度读取失败。', 'Could not load study progress.')) })
     void listExplainedWords().then(words => {
-      if (!cancelled) setExplainedWords(previous => new Set([...previous, ...words]))
-    }, () => {})
+      if (!cancelled) setExplainedWords(new Set(words))
+    }, () => { if (!cancelled) setExplainedWords(new Set()) })
     void loadAsset<Catalog>('lists').then(value => { if (!cancelled) setCatalog(value) },
       () => { if (!cancelled) setInclude('custom') })
     return () => { cancelled = true; unsubscribe() }
@@ -179,12 +181,15 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
   const rows = view === 'screen' ? [] : (batch?.words ?? []).map(({word}, i) => ({word, i})).filter(({i}) => view === 'all' || round?.screened[i] === 'learn')
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const page = view === 'screen' ? 0 : Math.min(pages - 1, round?.pages[view] ?? 0)
+  useLayoutEffect(() => {
+    if (panel.current) panel.current.scrollTop = 0
+  }, [batch?.id, batch?.rounds.length, setup, view, page, view === 'screen' ? screenIndex : null])
   const learnedRounds = (wordIndex: number) => batch?.rounds.flatMap((stage, i) => stage.learned[wordIndex] ? [i + 1] : []) ?? []
   const screenRounds = view === 'screen' ? learnedRounds(screenIndex) : []
   const visibleRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
   const visibleWords = view === 'screen' ? (batch ? [batch.words[screenIndex].word] : []) : visibleRows.map(row => row.word)
   const explanationStates = useExplanationStates(visibleWords)
-  const fresh = visibleWords.filter(word => explanationStates.get(word) === '-' && !explainedWords.has(word))
+  const fresh = explainedWords ? visibleWords.filter(word => explanationStates.get(word) === '-' && !explainedWords.has(word)) : []
   const failures = visibleWords.filter(word => explanationStates.get(word) === 'e')
   const running = visibleWords.filter(word => explanationStates.get(word) === 'r').length
   const queued = visibleWords.filter(word => explanationStates.get(word) === 'q').length
@@ -193,9 +198,14 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
     else openExplanation(word)
     setExplanationWord(word)
   }
-  function wordDetails(word: string) {
+  function explanationButton(word: string) {
     const state = explanationStates.get(word)
-    return <WordDetails word={word} hasExplanation={state === 'd' || explainedWords.has(word)} explanationState={state} onExplain={showExplanation} />
+    const ready = state === 'd' || explainedWords?.has(word)
+    return <Button className={css.explain} disabled={!explainedWords} onClick={() => showExplanation(word)}>
+      {state === 'q' ? tx('等待讲解', 'Explanation queued') : state === 'r' ? tx('讲解生成中', 'Generating explanation')
+        : state === 'e' ? tx('重试讲解', 'Retry explanation')
+        : ready ? tx('查看讲解', 'View explanation') : tx('生成讲解', 'Generate explanation')}
+    </Button>
   }
   function decide(decision: 'know' | 'learn') {
     editRound((stage, owner) => {
@@ -211,90 +221,91 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
     <header className={css.header}>
       <div className={css.toolbar}>
         {leading}
-        <label>{tx('模式', 'Mode')} <select className={css.modePicker} value={view} disabled={!batch || setup || busy} onChange={event => {
+        {batch && !setup && <label>{tx('模式', 'Mode')} <select className={css.modePicker} value={view} disabled={busy} onChange={event => {
           const mode = event.target.value as StudyRound['view']
           editRound(stage => { stage.view = mode })
         }}>
           <option value="screen">{tx('筛选', 'Screen')}</option>
           <option value="learn">{tx('背诵', 'Study')}</option>
           <option value="all">{tx('整批词表', 'All words')}</option>
-        </select></label>
-        <details ref={batchMenu} className={css.batchMenu} onToggle={event => setBatchMenuOpen(event.currentTarget.open)}
+        </select></label>}
+        {batch && <details ref={batchMenu} className={css.batchMenu} onToggle={event => setBatchMenuOpen(event.currentTarget.open)}
           onKeyDown={event => {
             if (event.key === 'Escape' && event.currentTarget.open) { event.preventDefault(); closeBatchMenu(true) }
           }}>
-          <summary>{tx('批次', 'Batch')}</summary>
+          <summary title={batch.name}>{tx('批次', 'Batch')}</summary>
           <div className={css.batchOptions}>
             {study?.batches.map(item => <button key={item.id} type="button" disabled={busy} aria-current={!setup && item.id === batch?.id ? 'true' : undefined}
               onClick={() => {
                 closeBatchMenu(true)
                 void commit(current => ({ ...current, activeBatchId: item.id })).then(ok => { if (ok) setSetup(false) })
               }}>{item.name}</button>)}
-            <button type="button" disabled={!study || busy} onClick={() => { closeBatchMenu(true); setSetup(true) }}>{tx('新建批次', 'New batch')}</button>
+            {!setup && <button type="button" disabled={!study || busy} onClick={() => { closeBatchMenu(true); setSetup(true) }}>{tx('新建批次', 'New batch')}</button>}
             {batch && !setup && <button type="button" className={css.deleteBatch} disabled={busy} onClick={() => {
               closeBatchMenu(true)
               setPendingDelete(batch)
             }}>{tx('删除当前批次…', 'Delete current batch…')}</button>}
           </div>
-        </details>
+        </details>}
+        {setup && batch && <Button className={css.cancelSetup} disabled={busy} onClick={() => setSetup(false)}>{tx('取消', 'Cancel')}</Button>}
       </div>
       {!setup && batch && <p className={css.progress} aria-live="polite">
         <span>{tx(`第 ${batch.rounds.length} 轮`, `Round ${batch.rounds.length}`)}</span>
         <span>{tx(`已筛选 ${screened}/${total}`, `Screened ${screened}/${total}`)}</span>
-        <span>{tx(`已背 ${learned}/${selected}`, `Learned ${learned}/${selected}`)}</span>
+        {selected > 0 && <span>{tx(`已背 ${learned}/${selected}`, `Learned ${learned}/${selected}`)}</span>}
       </p>}
     </header>
-    <div className={css.panel}>
+    <div className={css.panel} ref={panel}>
     {status && <p className={css.group} role="alert">{status}</p>}
-    {study && (setup || !batch) && <section className={css.group}>
-      <h2>{tx('划定词汇范围', 'Choose words')}</h2>
+    {study && (setup || !batch) && <section className={css.group + ' ' + css.setup}>
+      <h2>{tx('新建批次', 'New batch')}</h2>
       <label>{tx('主词表', 'Main word list')} <select value={include} onChange={event => setInclude(event.target.value as typeof include)}>
         {keys.map(key => <option key={key} value={key}>{label(key)}</option>)}<option value="custom">{tx('自定义', 'Custom')}</option>
       </select></label>
       {include === 'custom' && <textarea aria-label={tx('自定义单词', 'Custom words')} placeholder={tx('每行一个单词或短语', 'One word or phrase per line')} value={custom} onChange={event => setCustom(event.target.value)} />}
-      {keys.length > 0 && <details><summary>{tx('扣除词表', 'Exclude lists')} · {excluded.length}</summary>
+      {keys.length > 0 && <details><summary>{tx('扣除词表', 'Exclude lists')}{excluded.length > 0 && ' · ' + excluded.length}</summary>
         <div className={css.actions}>{keys.map(key => <label key={key}><input type="checkbox" checked={excluded.includes(key)} onChange={event => setExcluded(current => event.target.checked ? [...current, key] : current.filter(item => item !== key))} /> {label(key)}</label>)}</div>
       </details>}
-      <div className={css.actions}><Button variant="primary" disabled={busy || !words.length} onClick={() => void createBatch()}>{tx('打乱顺序并开始筛选', 'Shuffle and start screening')}</Button> <span>{tx(`${words.length} 个词`, `${words.length} words`)}</span></div>
+      <Button variant="primary" disabled={busy || !words.length} onClick={() => void createBatch()}>
+        {tx('打乱顺序并开始筛选', 'Shuffle and start screening')}<span> · {tx(`${words.length} 词`, `${words.length} words`)}</span>
+      </Button>
     </section>}
     {!setup && batch && round && <section className={css.group}>
-      {view !== 'screen' && visibleRows.length > 0 && <div className={css.actions}>
-        <Button variant="outline" disabled={!fresh.length} title={tx('生成本页尚无讲解的词', 'Generate explanations for new words on this page')}
-          onClick={() => generateExplanations(fresh)}>{tx('一键讲解', 'Explain this page')}</Button>
+      {view !== 'screen' && !!(fresh.length || failures.length || queued || running) && <div className={css.actions} data-testid="page-explanations">
+        {!!fresh.length && <Button variant="outline" title={tx('生成本页尚无讲解的词', 'Generate explanations for new words on this page')}
+          onClick={() => generateExplanations(fresh)}>{tx('一键讲解', 'Explain this page')}<span className={css.count}>{tx(`本页新增 ${fresh.length} 词`, `${fresh.length} new`)}</span></Button>}
         {!!failures.length && <Button variant="outline" onClick={() => failures.forEach(retryExplanation)}>
           {tx(`重试失败项（${failures.length}）`, `Retry failed (${failures.length})`)}
         </Button>}
-        {!!(queued || running) && <small role="status">{tx(`生成中 ${running} · 等待 ${queued}`, `Generating ${running} · Queued ${queued}`)}</small>}
+        {!!(queued || running) && <span role="status">{tx(`生成中 ${running}`, `Generating ${running}`)}{queued > 0 && tx(` · 等待 ${queued}`, ` · Queued ${queued}`)}</span>}
       </div>}
       {view === 'learn' && !round.started && screened < total && <p>{tx('完成筛选后即可开始本轮背诵。', 'Finish screening to start this round.')}</p>}
-      {view === 'screen' ? <article className={css.word} data-learned={screenRounds.length > 0 || undefined} style={learnedStyle(screenRounds)}>
-        <p>{screenIndex + 1} / {total}</p>
-        {wordDetails(batch.words[screenIndex].word)}
-        <LearnedRounds rounds={screenRounds} />
-        <div className={css.actions}>
-          <Button variant="outline" disabled={busy || screenIndex === 0} onClick={() => editRound(stage => { stage.screenIndex = screenIndex - 1 })}>{tx('上一词', 'Previous word')}</Button>
-          <Button variant="outline" disabled={busy || round.started} aria-pressed={round.screened[screenIndex] === 'know'} onClick={() => decide('know')}>{tx('认识', 'Known')}</Button>
-          <Button variant="primary" disabled={busy || round.started} aria-pressed={round.screened[screenIndex] === 'learn'} onClick={() => decide('learn')}>{tx('加入背诵', 'Add to study')}</Button>
-          <Button variant="outline" disabled={busy || screenIndex + 1 >= total} onClick={() => editRound(stage => { stage.screenIndex = screenIndex + 1 })}>{tx('下一词', 'Next word')}</Button>
+      {view === 'screen' ? <article className={css.word + ' ' + css.screenWord} data-learned={screenRounds.length > 0 || undefined} style={learnedStyle(screenRounds)}>
+        <WordDetails word={batch.words[screenIndex].word} />
+        <div className={css.wordActions}>
+          {explanationButton(batch.words[screenIndex].word)}
+          <LearnedRounds rounds={screenRounds} />
         </div>
       </article> : <>
         {visibleRows.map(({word, i}) => {
           const rounds = learnedRounds(i)
           return <article className={css.word} key={i} data-learned={rounds.length > 0 || undefined} style={learnedStyle(rounds)}>
-          {wordDetails(word)}
-          <LearnedRounds rounds={rounds} />
-          {view === 'learn' && round.started && !round.complete && <Button size="sm" variant="outline" disabled={busy} aria-pressed={!!round.learned[i]} onClick={() => editRound(stage => {
-            if (stage.complete || stage.screened[i] !== 'learn') return
-            if (stage.learned[i]) delete stage.learned[i]
-            else stage.learned[i] = true
-          })}>{round.learned[i] ? tx('已背 · 撤销', 'Learned · Undo') : tx('标为已背', 'Mark learned')}</Button>}
-        </article>})}
-        {rows.length === 0 && <p>{tx('本轮没有选背的词。', 'No words selected this round.')}</p>}
-        {pages > 1 && <div className={css.actions}>
-          <Button variant="outline" disabled={busy || page === 0} onClick={() => editRound(stage => { stage.pages[view] = page - 1 })}>{tx('上一页', 'Previous page')}</Button>
-          <span>{page + 1} / {pages}</span>
-          <Button variant="outline" disabled={busy || page + 1 === pages} onClick={() => editRound(stage => { stage.pages[view] = page + 1 })}>{tx('下一页', 'Next page')}</Button>
-        </div>}
+            <WordDetails word={word} />
+            <div className={css.wordActions}>
+              {explanationButton(word)}
+              {view === 'learn' && round.started && !round.complete
+                ? <Button className={css.mark} variant="outline" disabled={busy} aria-pressed={!!round.learned[i]}
+                    title={rounds.length ? tx('背过轮次', 'Learned in rounds') + ' · ' + rounds.join(', ') : undefined}
+                    onClick={() => editRound(stage => {
+                      if (stage.complete || stage.screened[i] !== 'learn') return
+                      if (stage.learned[i]) delete stage.learned[i]
+                      else stage.learned[i] = true
+                    })}>{round.learned[i] ? <><IconCheckOutline16 />{tx('已背 · 撤销', 'Learned · Undo')}</> : tx('标为已背', 'Mark learned')}</Button>
+                : <LearnedRounds rounds={rounds} />}
+            </div>
+          </article>
+        })}
+        {rows.length === 0 && (round.started || screened === total) && <p>{tx('本轮没有选背的词。', 'No words selected this round.')}</p>}
       </>}
       <div className={css.actions}>
         {!round.started && screened === total && <Button variant="primary" disabled={busy} onClick={() => editRound(stage => { stage.started = true; stage.view = 'learn' })}>{tx('开始本轮背诵', 'Start this round')}</Button>}
@@ -303,6 +314,23 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
       </div>
     </section>}
     </div>
+    {!setup && batch && round && (view === 'screen' || pages > 1) && <footer className={css.navigation}>
+      {view === 'screen' && !round.started && <div className={css.decisions}>
+        <Button variant="outline" disabled={busy} aria-pressed={round.screened[screenIndex] === 'know'} onClick={() => decide('know')}>{tx('认识', 'Known')}</Button>
+        <Button variant="primary" disabled={busy} aria-pressed={round.screened[screenIndex] === 'learn'} onClick={() => decide('learn')}>{tx('加入背诵', 'Add to study')}</Button>
+      </div>}
+      <div className={css.pager}>
+        <Button disabled={busy || (view === 'screen' ? screenIndex === 0 : page === 0)} onClick={() => editRound(stage => {
+          if (view === 'screen') stage.screenIndex = screenIndex - 1
+          else stage.pages[view] = page - 1
+        })}><IconChevronLeftOutline14 />{view === 'screen' ? tx('上一词', 'Previous word') : tx('上一页', 'Previous page')}</Button>
+        <span aria-live="polite">{view === 'screen' ? screenIndex + 1 : page + 1} / {view === 'screen' ? total : pages}</span>
+        <Button disabled={busy || (view === 'screen' ? screenIndex + 1 >= total : page + 1 >= pages)} onClick={() => editRound(stage => {
+          if (view === 'screen') stage.screenIndex = screenIndex + 1
+          else stage.pages[view] = page + 1
+        })}>{view === 'screen' ? tx('下一词', 'Next word') : tx('下一页', 'Next page')}<IconChevronRightOutline14 /></Button>
+      </div>
+    </footer>}
     {pendingDelete && <Modal open title={tx('删除批次', 'Delete batch')} closeLabel={tx('关闭', 'Close')} onClose={() => { if (!busy) setPendingDelete(undefined) }} footer={<>
       <Button variant="outline" disabled={busy} onClick={() => setPendingDelete(undefined)}>{tx('取消', 'Cancel')}</Button>
       <Button disabled={busy} onClick={() => void deleteBatch(pendingDelete.id)}>{tx('确认删除', 'Confirm deletion')}</Button>

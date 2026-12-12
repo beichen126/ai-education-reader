@@ -74,15 +74,13 @@ export function MemoryLibrary({ character, thread, onClose, edit, busy, organizi
             </select></label>
             <input type="search" aria-label={tx('搜索记忆', 'Search memories')} placeholder={tx('搜索记忆', 'Search memories')} value={query} onChange={e => setQuery(e.target.value)} />
           </div>
-          <div className={css.libraryAction}>
+          {(organizing || outstanding > 0) && <div className={css.libraryAction}>
             {organizing ? <Button size="sm" variant="outline" onClick={stop}>{tx('停止整理', 'Stop organizing')}</Button> :
               <Button size="sm" variant="outline" disabled={busy || !outstanding} onClick={organize}>{tx('整理当前对话', 'Organize this chat')}</Button>}
             <small>{tx(`${outstanding} 条消息待整理`, `${outstanding} messages pending`)}</small>
-          </div>
+          </div>}
           {status && <span role="status">{status}</span>}
         </>}
-        {tab === 'relationship' && <p>{tx('显示对话中明确表达的关系、偏好、习惯和界限。', 'Relationship facts, preferences, habits, and boundaries stated in conversation.')}</p>}
-        {tab === 'timeline' && <p>{tx('按事件日期排列遇见、经历与计划。未注明日期的条目按提及日期排列。', 'Meetings, events, and plans ordered by date. Undated items use the day they were mentioned.')}</p>}
         {!list.length && <p>{tx('没有符合条件的记忆。', 'No matching memories.')}</p>}
         <ul className={css.memories}>{list.map(memory => <li key={memory.id}>
           {editing?.id === memory.id ? <form className={css.form} onSubmit={async event => {
@@ -100,14 +98,15 @@ export function MemoryLibrary({ character, thread, onClose, edit, busy, organizi
               <Button size="sm" variant="outline" onClick={() => setEditing(undefined)}>{tx('取消', 'Cancel')}</Button></div>
           </form> : <>
             <strong>{memory.text}</strong>
-            <small>{[tx(...labels[categoryOf(memory)]), tx(states[stateOf(memory)][0], states[stateOf(memory)][1]), memory.pinned && tx('已置顶', 'Pinned'),
-              memory.locked && tx('已锁定', 'Locked'), memory.date || tx('提及于 ', 'Mentioned ') + dateOf(memory),
-              tx(`召回 ${memory.accesses ?? 0} 次`, `Recalled ${memory.accesses ?? 0} times`)].filter(Boolean).join(' · ')}</small>
+            <small>{[tx(...labels[categoryOf(memory)]), (tab !== 'library' || state === 'all') && stateOf(memory) !== 'active' && tx(states[stateOf(memory)][0], states[stateOf(memory)][1]),
+              memory.pinned && tx('已置顶', 'Pinned'), memory.locked && tx('已锁定', 'Locked'),
+              tab === 'timeline' && (memory.date || tx('提及于 ', 'Mentioned ') + dateOf(memory))].filter(Boolean).join(' · ')}</small>
             <details>
               <summary>{tx('查看原文与管理', 'Source and actions')}</summary>
               <p>{memory.evidence}</p>
               {!!memory.entities.length && <small>{memory.entities.join(' · ')}</small>}
-              <p>{tx('重要度', 'Importance')} · {Math.round((memory.importance ?? 0.7) * 100)}%</p>
+              {tab !== 'timeline' && <p>{memory.date || tx('提及于 ', 'Mentioned ') + dateOf(memory)}</p>}
+              <p>{tx('重要度', 'Importance')} {Math.round((memory.importance ?? 0.7) * 100)}% · {tx(`召回 ${memory.accesses ?? 0} 次`, `Recalled ${memory.accesses ?? 0} times`)}</p>
               {deleting?.id === memory.id ? <div className={css.modelActions}>
                 <span>{tx('删除这条记忆？会清除历史引用中的内容和已有的对话摘要。', 'Delete this memory? Text in its historical references and existing chat summaries will be cleared.')}</span>
                 <Button size="sm" disabled={busy} onClick={() => void forget(memory)}>{tx('确认删除', 'Confirm deletion')}</Button>
@@ -164,14 +163,17 @@ function PolicyForm({ disabled, value, save }: { disabled: boolean; value: Memor
       <option value="cosine">{tx('向量检索', 'Vector retrieval')}</option>
     </select></label>
     {draft.retrieval === 'cosine' && <small>{tx('向量检索需要下载陪伴配置中的 Embedding 模型。模型不可用时仍可召回置顶和日期匹配的记忆。', 'Vector retrieval needs the Embedding model in Companion settings. Pinned and date-matched memories can still be retrieved without it.')}</small>}
-    <small>{tx('置顶优先召回并免于自动冷藏和清理。锁定保护内容免于自动替换；冷藏降低召回优先级。', 'Pinned entries are prioritized and exempt from automatic cooling and eviction. Locking prevents automatic replacement. Cold entries are deprioritized.')}</small>
+    <details className={css.librarySummary}>
+      <summary>{tx('置顶、锁定和冷藏有什么区别？', 'Pinning, locking and cold storage')}</summary>
+      <p>{tx('置顶会优先召回，免于自动冷藏和清理。锁定可防止自动替换。冷藏会降低召回优先级。', 'Pinned entries are prioritized and exempt from automatic cooling and eviction. Locking prevents automatic replacement. Cold entries are deprioritized.')}</p>
+    </details>
     <div className={css.policyFields}>
       {Object.entries(memoryRanges).map(([key, [min, max]]) => <label key={key}>{tx(numberLabels[key][0], numberLabels[key][1])}
         <input type="number" required min={min} max={max} step={max === 1 ? 0.01 : 1}
           value={Number.isFinite(draft[key]) ? draft[key] : ''} onChange={e => setDraft({ ...draft, [key]: e.target.valueAsNumber })} />
       </label>)}
     </div>
-    <Button type="submit" disabled={disabled}>{tx('保存记忆策略', 'Save memory policy')}</Button>
+    <Button variant="primary" type="submit" disabled={disabled}>{tx('保存记忆策略', 'Save memory policy')}</Button>
     {status && <span role="status">{status}</span>}
   </form>
 }

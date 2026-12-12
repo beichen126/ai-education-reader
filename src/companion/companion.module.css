@@ -1,25 +1,34 @@
 .root { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; color: var(--dsw-alias-label-primary); }
 .header, .threadToolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--dsw-alias-border-l2); }
-.header select, .threadToolbar select, .form :is(input, select, textarea), .compose textarea { min-width: 0; max-width: 100%; padding: 6px 8px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: inherit; background: var(--dsw-alias-bg-layer-1); font: inherit; }
-.header .characterSelect { max-width: min(24vw, 12rem); text-overflow: ellipsis; }
+.header .characterSelect, .threadToolbar select, .form :is(input, select, textarea), .compose textarea { min-width: 0; max-width: 100%; padding: 6px 8px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: inherit; background: var(--dsw-alias-bg-layer-1); font: inherit; }
+.header .characterSelect { max-width: min(24vw, 12rem); text-overflow: ellipsis; font-size: 14px; }
+.header > button { min-height: 36px; margin-inline-start: auto; font-size: 13px; }
 .menuRoot { position: relative; }
 .menuButton { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 8px; color: inherit; background: transparent; cursor: pointer; }
 .menuButton:hover, .menu button:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .menu { z-index: 4; position: absolute; top: 100%; inset-inline-start: 0; display: grid; width: 8rem; padding: 4px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; background: var(--dsw-alias-bg-layer-2); }
 .menu button { min-height: 40px; padding: 6px 12px; border: 0; border-radius: 6px; color: inherit; background: transparent; cursor: pointer; text-align: start; }
-.threadToolbar { justify-content: space-between; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.threadToolbar { justify-content: space-between; font-size: 14px; color: var(--dsw-alias-label-secondary); }
+.threadToolbar:empty { display: none; }
 .threadToolbar select { max-width: min(50vw, 16rem); }
 .messages { flex: 1; min-height: 0; overflow-y: auto; padding: 12px max(12px, calc((100% - 46rem) / 2)); }
-.empty { display: grid; min-height: 100%; place-items: center; }
+.empty { display: flex; min-height: 100%; }
 .messages p { margin: 8px 0; padding: 10px 12px; border-radius: 10px; width: fit-content; max-width: 92%; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; background: var(--dsw-alias-bg-layer-1); }
 .messages .user { width: fit-content; max-width: 92%; margin-inline-start: auto; }
 .messages .user > p, .messages p.user { margin-inline-start: auto; background: var(--dsw-alias-interactive-bg-active); }
 .messages .user > p { max-width: 100%; }
 .compose { display: flex; align-items: center; gap: 8px; padding: 8px max(12px, calc((100% - 46rem) / 2)); border-top: 1px solid var(--dsw-alias-border-l2); }
-.compose textarea { flex: 1; resize: vertical; max-height: 30dvh; }
+.compose textarea { flex: 1; resize: vertical; max-height: 30dvh; font-size: 15px; line-height: 1.45; }
+.compose button { min-height: 44px; border-radius: 12px; font-size: 14px; }
 .status { margin: 0; padding: 4px 12px; font-size: 13px; }
-.form { display: grid; gap: 10px; }
-.form label { display: grid; gap: 4px; }
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; font-size: 14px; }
+.form label { display: grid; gap: 6px; min-width: 0; font-weight: 500; }
+.form :is(input, select, textarea) { box-sizing: border-box; min-height: 40px; font-size: 15px; font-weight: 400; }
+.form small { color: var(--dsw-alias-label-secondary); font-size: 14px; line-height: 1.5; }
+.localModels { border-top: 1px solid var(--dsw-alias-border-l2); }
+.localModels summary { font-weight: 600; padding: 14px 0 0; cursor: pointer; }
+.localModels[open] summary { padding-bottom: 8px; }
+.localModels .modelActions { margin-top: 12px; }
 .form h3, .form p, .memories p { margin: 0; }
 .models, .memories { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .models li, .memories li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--dsw-alias-border-l2); overflow-wrap: anywhere; }
@@ -33,10 +42,15 @@
 .dialogContent > :last-child { margin-top: 0; padding: 0 14px 8px; }
 .dialogContent + div { flex: none; border-top: 1px solid var(--dsw-alias-border-l2); padding: 8px 14px 0; }
 .dialogContent + div button { flex: none; }
-.library { display: grid; gap: 10px; }
+.library { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.library nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }
+.library nav button, .models button, .memories button { height: auto; min-height: 38px; font-size: 14px; }
+.library nav button { border-radius: 10px; }
+.library .filters, .library .filters :is(select, input) { font-size: 14px; }
+.filters :is(select, input) { min-height: 38px; }
 .library > p, .librarySummary p { margin: 0; }
 .library .memories > li { display: grid; justify-content: stretch; gap: 4px; }
-.memories details, .librarySummary, .trace { font-size: 13px; color: var(--dsw-alias-label-secondary); }
+.memories details, .librarySummary, .trace { font-size: 14px; color: var(--dsw-alias-label-secondary); line-height: 1.5; }
 .memories details summary, .librarySummary summary, .trace summary { cursor: pointer; width: fit-content; padding: 5px 0; }
 .memories details .modelActions { margin-top: 6px; }
 .trace { margin: -3px 0 10px 10px; }

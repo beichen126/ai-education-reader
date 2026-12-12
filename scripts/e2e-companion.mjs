@@ -176,6 +176,9 @@ try {
   })
   await open('配置')
   const router = config.getByRole('listitem').filter({ hasText: '语言记忆路由' })
+  await config.getByRole('button', { name: '一键下载全部模型' }).waitFor()
+  assert.equal(await config.getByText('Embedding 向量模型', { exact: false }).isVisible(), false)
+  await config.getByText(/^本地文本模型/).click()
   await config.getByText('Embedding 向量模型', { exact: false }).waitFor()
   await router.getByRole('button', { name: '下载', exact: true }).click()
   await config.getByRole('button', { name: '保存配置' }).click()
@@ -192,6 +195,7 @@ try {
   await page.reload()
   await open('配置')
   assert.equal(await config.getByRole('textbox', { name: '角色名称' }).inputValue(), '角色 A')
+  await config.getByText(/^本地文本模型/).click()
   await router.getByRole('button', { name: '修复下载', exact: true }).waitFor()
   console.log('PASS companion policy, memory lifecycle, reply references, photos, ZIP backup, and model verification')
 } finally {

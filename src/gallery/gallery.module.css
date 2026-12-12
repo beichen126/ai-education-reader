@@ -11,8 +11,8 @@
 .headInner { box-sizing: border-box; width: 100%; max-width: 1680px; min-height: 58px; margin: 0 auto; padding: 10px clamp(16px, 2.2vw, 32px); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .headActions { display: flex; gap: 8px; flex-shrink: 0; }
 .heading { min-width: 0; display: flex; align-items: baseline; gap: 10px; }
-.title { font-size: 16px; font-weight: 600; color: var(--dsw-alias-label-primary); }
-.count { font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.count { flex: none; font-size: 13px; color: var(--dsw-alias-label-secondary); }
 .closeBtn { border: 1px solid var(--dsw-alias-border-l2); background: transparent; border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 13px; color: var(--dsw-alias-label-secondary); }
 .closeBtn:hover, .closeBtn:focus-visible { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 .empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--dsw-alias-label-tertiary); font-size: 13px; }
@@ -54,8 +54,9 @@
 .transcriptCard { min-width: 0; }
 .transcriptTitle { margin: 0 0 6px; font-size: 15px; overflow-wrap: anywhere; }
 .projectModal { z-index: 1450; }
-.projectSectionHeader { width: min(100%, 1680px); box-sizing: border-box; margin: 0 auto; padding: 10px clamp(12px, 2.2vw, 32px); }
-.projectSectionHeader h2, h2.projectSectionHeader { font-size: 16px; margin-block: 6px; }
+.projectSectionHeader { width: min(100%, 1680px); box-sizing: border-box; margin: 0 auto; padding: 10px clamp(12px, 2.2vw, 32px) 0; }
+.projectSectionHeader:not(:has(p, div:not([hidden]) > .projectActions)) { padding-top: 0; }
+h2.projectSectionHeader { font-size: 16px; margin-block: 6px; }
 .projectSectionHeader p { margin-block: 6px; color: var(--dsw-alias-label-secondary); font-size: 13px; }
 .projectActions, .projectCardActions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .projectCard { display: grid; gap: 6px; min-width: 0; padding: 8px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 10px; overflow-wrap: anywhere; }
@@ -71,8 +72,7 @@
 .materialCaption { display: grid; min-width: 0; gap: 2px; }
 .materialName, .materialSource { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .materialName { font-size: 13px; line-height: 1.35; }
-.materialSource { font-size: 11px; color: var(--dsw-alias-label-secondary); }
-.materialCaption .projectCardMeta { font-size: 11px; }
+.materialSource, .materialCaption .projectCardMeta small { font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .selectionBar { box-sizing: border-box; width: min(100%, 1680px); margin: 0 auto; padding: 0 clamp(12px, 2.2vw, 32px) 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .selectionBar button { min-height: 32px; }
 .selectionBar span { color: var(--dsw-alias-label-secondary); font-size: 12px; }

@@ -24,6 +24,7 @@ import { typedLocalFile, useComposerFileDrop } from './composer-file-input'
 import { useAttachmentPreview, useLazyAttachmentPreview } from '../engine/use-attachment-preview'
 import { localizedErrorText, t, tx, useUiLanguage } from '../engine/locale'
 import { IconCloseOutline16, IconFolderOpenOutline16, Button } from '../dsh/primitives'
+import { FeatureIntro } from '../dsh/primitives/FeatureIntro'
 import { useCopyFeedback } from '../dsh/primitives/use-copy-feedback'
 import { ZoomableImageDialog } from '../gallery/ZoomableImageDialog'
 import { AnnotatedMarkdown } from '../annotations/AnnotatedMarkdown'
@@ -216,11 +217,10 @@ export function Conversation() {
   }
   return (
     <div className={css.conversation} data-testid="conversation">
-      {chatVisible && !hasKey && (
+      {chatVisible && !hasKey && messages.length > 0 && (
         <div className={css.noKeyBanner}>
-          <span>{tx('本项目使用 BYOK，需要配置你自己的 API Key 才能调用模型。', 'This app uses BYOK. Configure your own API key to use a model.')}</span>
+          <span>{tx('使用 AI 对话需配置 API', 'Set up an API to chat with AI')}</span>
           <button className={css.noKeyBtn} onClick={uiActions.openSettings}>{tx('打开设置', 'Open settings')}</button>
-          <a className={css.noKeyLink} href="https://platform.deepseek.com/" target="_blank" rel="noopener noreferrer">{tx('获取 DeepSeek API Key', 'Get a DeepSeek API key')}</a>
         </div>
       )}
       {chatVisible && backgroundConversationId && <div className={css.noKeyBanner} data-testid="background-generation">
@@ -262,18 +262,15 @@ export function Conversation() {
           mobile browser's native focus scroll lifts it above the on-screen keyboard. */}
       <div className={css.messagesShell} hidden={!chatVisible}>
       <div className={css.messages} data-testid="conversation-scroll" ref={listRef} onScroll={onScroll}>
-        <div className={css.messagesInner} data-markdown-copy-scope="">
+        <div className={css.messagesInner} data-empty={!messages.length || undefined} data-markdown-copy-scope="">
           {!session || messages.length === 0 ? (
-            <div className={css.emptyHero}>
-              <div className={css.emptyTitle}>{t('brand.localBuild')}</div>
-              <div className={css.emptyHint}>{tx('还没有学习内容。添加资料，或从资料库开始。', 'No study content yet. Add materials or start from the library.')}</div>
-              <div className={css.emptyActions}>
+            <FeatureIntro feature="chat" title={t('brand.localBuild')} footer={!hasKey && <>
+              <span>{tx('仅 AI 功能需要配置 API', 'Only AI features require API setup')}</span>
+              <Button data-testid="empty-configure" onClick={uiActions.openSettings}>{tx('打开设置', 'Open settings')}</Button>
+            </>}>
                 <Button variant="primary" data-testid="empty-add-materials" onClick={triggerComposerMaterials}>{tx('添加资料', 'Add materials')}</Button>
                 <Button variant="outline" data-testid="empty-open-library" onClick={() => documentUiActions.openLibrary(projectId)}>{tx('打开资料库', 'Open library')}</Button>
-                {!hasKey && <Button variant="outline" data-testid="empty-configure" onClick={uiActions.openSettings}>{tx('配置 API', 'Configure API')}</Button>}
-              </div>
-              {!hasKey && <div className={css.emptyHint}>{tx('本地 PDF 阅读和目录编辑无需配置。使用 AI 对话时，请在设置中配置所用的 API 服务。', 'Local PDF reading and outline editing work without setup. To chat with AI, configure your API provider in Settings.')}</div>}
-            </div>
+            </FeatureIntro>
           ) : <>
             {initialTransition && <PromptTransitionDivider transition={initialTransition} onOpen={() => setInspectedTransition(initialTransition)} />}
             {messages.map((m, index) => {
@@ -496,11 +493,11 @@ function ContextSummary({ messages }: { messages: readonly TMessage[] }) {
   const imageCount = new Set(messages.filter(m => m.role === 'user').flatMap(m => m.images)).size
   const latestReply = [...messages].reverse().find(m => m.role === 'assistant')
   const usage = latestReply?.status ? undefined : latestReply?.tokenUsage
+  if (!usage && !imageCount) return null
   return <div className={css.contextUsage} data-testid="composer-context-usage" aria-live="polite">
     {usage && <span data-testid="official-token-usage">{tx('输入 ', 'In ')}{formatTokenCount(usage.inputTokens)} · {tx('输出 ', 'Out ')}{formatTokenCount(usage.outputTokens)} · </span>}
     {usage && <details className={css.tokenDetails}><summary>{tx('用量明细','Usage details')}</summary><section><div>{tx('输入','Input')}: {usage.inputTokens.toLocaleString()} · {tx('输出','Output')}: {usage.outputTokens.toLocaleString()} · {tx('总计','Total')}: {usage.totalTokens.toLocaleString()}</div>{usage.cachedReadTokens !== undefined && <div>{tx('缓存读取','Cache read')}: {usage.cachedReadTokens.toLocaleString()}</div>}{usage.cachedWriteTokens !== undefined && <div>{tx('缓存写入','Cache write')}: {usage.cachedWriteTokens.toLocaleString()}</div>}{usage.reasoningTokens !== undefined && <div>{tx('推理','Reasoning')}: {usage.reasoningTokens.toLocaleString()}</div>}<div>{tx('按本次接口返回值展示；细分项不重复累加，费用以服务商账单为准。','Values reported for this request; breakdowns are not added again. Billing follows the provider.')}</div></section></details>}
-    {!usage && <span>{tx('Token 未返回 · ', 'No token usage · ')}</span>}
-    {tx('图 ' + imageCount, imageCount + ' images')}
+    {imageCount > 0 && tx('图 ' + imageCount, imageCount + ' images')}
   </div>
 }
 
