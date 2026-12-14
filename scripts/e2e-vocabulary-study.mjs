@@ -203,6 +203,87 @@ try {
   assert.ok(await nextPage.isDisabled())
   assert.ok(await panel.evaluate(root => root.scrollWidth <= root.clientWidth))
   console.log('PASS vocabulary explanations, concurrency, background generation, persisted results and failed-item retry')
+  await page.close()
+  await checkStudyPosition(browser)
 } finally {
   await browser.close()
+}
+
+async function checkStudyPosition(browser) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  const words = 'apple ability action apply account attention age answer accept address away area any air among activity animal art ask argue book build bring back boy bank below best believe break body blue better ball business begin base bad buy bread'.split(' ').map(word => ({ word }))
+  const makeBatch = id => ({
+    id, name: id, schema: 1, created: 1, words,
+    rounds: [{ view: 'learn', started: true, complete: false, learned: {}, pages: {},
+      screened: Object.fromEntries(words.map((_, i) => [i, 'learn'])) }],
+  })
+  await seedAndBoot(page, { settings: { vocabularyStudy: { activeBatchId: 'A', batches: [makeBatch('A'), makeBatch('B')] } } })
+  const feature = page.getByRole('combobox', { name: '功能' })
+  await feature.selectOption('vocabulary')
+  const panel = page.getByTestId('vocabulary-study')
+  const list = panel.getByTestId('study-list')
+  const mode = panel.getByRole('combobox', { name: '模式' })
+  const cards = panel.locator('article')
+  const click = name => panel.getByRole('button', { name, exact: true }).click()
+  const batch = async name => {
+    await panel.locator('summary').filter({ hasText: /^批次$/ }).click()
+    await click(name)
+    await panel.locator('summary[title="' + name + '"]').waitFor()
+  }
+  const ready = async () => {
+    await cards.nth(19).waitFor()
+    await panel.getByText('正在查词…').first().waitFor({ state: 'hidden' })
+    await panel.getByTestId('page-explanations').waitFor()
+  }
+  const scrollTo = async i => {
+    await ready()
+    await cards.nth(i).evaluate(card => {
+      const list = card.closest('[data-testid="study-list"]')
+      list.scrollTop += card.getBoundingClientRect().top - list.getBoundingClientRect().top + 27
+    })
+  }
+  const check = async (i, label) => {
+    await ready()
+    const delta = await cards.nth(i).evaluate(card => card.getBoundingClientRect().top - card.closest('[data-testid="study-list"]').getBoundingClientRect().top)
+    assert.ok(Math.abs(delta + 27) < 2, label + ' (card top ' + delta + ')')
+  }
+  await scrollTo(12)
+  await cards.nth(12).getByRole('button', { name: '标为已背' }).click()
+  await panel.getByText('已背 1/40', { exact: true }).waitFor()
+  await feature.selectOption('chat')
+  await panel.waitFor({ state: 'detached' })
+  await feature.selectOption('vocabulary')
+  await check(12, 'returning from chat retains the current study card')
+  await mode.selectOption('all')
+  await panel.getByText('背过轮次 · 1').waitFor()
+  await scrollTo(4)
+  await mode.selectOption('learn')
+  await panel.getByRole('button', { name: '已背 · 撤销' }).waitFor()
+  await check(12, 'all words has a separate position')
+  await click('下一页')
+  await panel.getByText('2 / 2', { exact: true }).waitFor()
+  await ready()
+  assert.equal(await list.evaluate(node => node.scrollTop), 0, 'a new page starts at the top')
+  await scrollTo(8)
+  await click('上一页')
+  await panel.getByText('1 / 2', { exact: true }).waitFor()
+  await check(12, 'returning to the previous page restores its position')
+  await batch('B')
+  await ready()
+  assert.equal(await list.evaluate(node => node.scrollTop), 0, 'a new batch starts at the top')
+  await scrollTo(3)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await batch('A')
+  await check(12, 'batches keep independent positions even at different widths')
+  await scrollTo(14)
+  await page.reload({ waitUntil: 'networkidle' })
+  await check(14, 'immediate reload restores the study word after dictionary lookup')
+  await mode.selectOption('all')
+  await panel.getByText('背过轮次 · 1').waitFor()
+  await check(4, 'all words also survives a reload')
+  await list.evaluate(node => { node.scrollTop = 0 })
+  await page.reload({ waitUntil: 'networkidle' })
+  await ready()
+  assert.equal(await list.evaluate(node => node.scrollTop), 0, 'scrolling back to the top clears the old checkpoint')
+  console.log('PASS study scroll position across modes, batches, pages, feature switches and reload')
 }

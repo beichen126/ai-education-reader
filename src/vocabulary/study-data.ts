@@ -1,5 +1,6 @@
 import { idbUpdateOrInsert } from '../storage/idb'
 import { getSetting } from '../storage/storage'
+import { forgetStudyBatch } from '../engine/workspace-resume'
 
 export type StudyWord = { word: string }
 export type StudyRound = {
@@ -102,8 +103,16 @@ export async function loadVocabularyStudy(): Promise<VocabularyStudy> {
 }
 
 export async function updateVocabularyStudy(change: (study: VocabularyStudy) => VocabularyStudy): Promise<VocabularyStudy> {
+  let previousId: string | null = null
   const row = await idbUpdateOrInsert('settings', VOCABULARY_STUDY_KEY, { key: VOCABULARY_STUDY_KEY, value: emptyStudy },
-    current => ({ key: VOCABULARY_STUDY_KEY, value: change(current.value) }))
+    current => {
+      previousId = current.value.activeBatchId
+      return { key: VOCABULARY_STUDY_KEY, value: change(current.value) }
+    })
+  // Invalidate a deleted page's pending scroll write before mounting the next batch.
+  if (previousId && previousId !== row.value.activeBatchId && !row.value.batches.some(batch => batch.id === previousId)) {
+    forgetStudyBatch(previousId)
+  }
   listeners.forEach(listener => listener(row.value))
   return row.value
 }

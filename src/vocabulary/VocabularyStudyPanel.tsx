@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Button, IconCheckOutline16, IconChevronLeftOutline14, IconChevronRightOutline14, Modal } from '../dsh/primitives'
 import { tx } from '../engine/locale'
 import { newStableId } from '../engine/types'
 import { readAloud, stopReadAloud, useReadAloud } from '../speech/read-aloud'
 import { useBackTarget } from '../engine/back-navigation'
+import { useStudyPosition } from './use-study-position'
 import { loadVocabularyStudy, newRound, normalizeWord, subscribeVocabularyStudy, updateVocabularyStudy, type StudyBatch, type StudyRound, type VocabularyStudy } from './study-data'
 import { VocabularyExplanation } from './VocabularyExplanation'
 import { listExplainedWords } from './explanation-store'
@@ -61,7 +62,7 @@ function WordDetails({ word }: { word: string }) {
         </svg>
       </Button>
     </div>
-    <div className={css.meaning}>{current?.entry?.[1] || (current?.error
+    <div className={css.meaning} data-study-loading={current ? undefined : true}>{current?.entry?.[1] || (current?.error
       ? tx('词典读取失败。', 'Dictionary could not be loaded.')
       : current ? tx('离线词典未收录释义。', 'No offline definition.') : tx('正在查词…', 'Looking up…'))}</div>
     {speech.owner === owner && speech.error && <div role="status">{speech.error}</div>}
@@ -181,9 +182,8 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
   const rows = view === 'screen' ? [] : (batch?.words ?? []).map(({word}, i) => ({word, i})).filter(({i}) => view === 'all' || round?.screened[i] === 'learn')
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const page = view === 'screen' ? 0 : Math.min(pages - 1, round?.pages[view] ?? 0)
-  useLayoutEffect(() => {
-    if (panel.current) panel.current.scrollTop = 0
-  }, [batch?.id, batch?.rounds.length, setup, view, page, view === 'screen' ? screenIndex : null])
+  useStudyPosition(panel, setup ? undefined : batch?.id,
+    [batch?.created, batch?.rounds.length, view, view === 'screen' ? screenIndex : page].join('/'))
   const learnedRounds = (wordIndex: number) => batch?.rounds.flatMap((stage, i) => stage.learned[wordIndex] ? [i + 1] : []) ?? []
   const screenRounds = view === 'screen' ? learnedRounds(screenIndex) : []
   const visibleRows = rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
@@ -255,7 +255,7 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
         {selected > 0 && <span>{tx(`已背 ${learned}/${selected}`, `Learned ${learned}/${selected}`)}</span>}
       </p>}
     </header>
-    <div className={css.panel} ref={panel}>
+    <div className={css.panel} ref={panel} data-testid="study-list">
     {status && <p className={css.group} role="alert">{status}</p>}
     {study && (setup || !batch) && <section className={css.group + ' ' + css.setup}>
       <h2>{tx('新建批次', 'New batch')}</h2>
@@ -270,7 +270,7 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
         {tx('打乱顺序并开始筛选', 'Shuffle and start screening')}<span> · {tx(`${words.length} 词`, `${words.length} words`)}</span>
       </Button>
     </section>}
-    {!setup && batch && round && <section className={css.group}>
+    {!setup && batch && round && <section className={css.group} data-study-loading={view !== 'screen' && !explainedWords ? true : undefined}>
       {view !== 'screen' && !!(fresh.length || failures.length || queued || running) && <div className={css.actions} data-testid="page-explanations">
         {!!fresh.length && <Button variant="outline" title={tx('生成本页尚无讲解的词', 'Generate explanations for new words on this page')}
           onClick={() => generateExplanations(fresh)}>{tx('一键讲解', 'Explain this page')}<span className={css.count}>{tx(`本页新增 ${fresh.length} 词`, `${fresh.length} new`)}</span></Button>}
@@ -280,7 +280,7 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
         {!!(queued || running) && <span role="status">{tx(`生成中 ${running}`, `Generating ${running}`)}{queued > 0 && tx(` · 等待 ${queued}`, ` · Queued ${queued}`)}</span>}
       </div>}
       {view === 'learn' && !round.started && screened < total && <p>{tx('完成筛选后即可开始本轮背诵。', 'Finish screening to start this round.')}</p>}
-      {view === 'screen' ? <article className={css.word + ' ' + css.screenWord} data-learned={screenRounds.length > 0 || undefined} style={learnedStyle(screenRounds)}>
+      {view === 'screen' ? <article className={css.word + ' ' + css.screenWord} data-word-index={screenIndex} data-learned={screenRounds.length > 0 || undefined} style={learnedStyle(screenRounds)}>
         <WordDetails word={batch.words[screenIndex].word} />
         <div className={css.wordActions}>
           {explanationButton(batch.words[screenIndex].word)}
@@ -289,7 +289,7 @@ export function VocabularyStudyPanel({ leading }: { leading: ReactNode }) {
       </article> : <>
         {visibleRows.map(({word, i}) => {
           const rounds = learnedRounds(i)
-          return <article className={css.word} key={i} data-learned={rounds.length > 0 || undefined} style={learnedStyle(rounds)}>
+          return <article className={css.word} key={i} data-word-index={i} data-learned={rounds.length > 0 || undefined} style={learnedStyle(rounds)}>
             <WordDetails word={word} />
             <div className={css.wordActions}>
               {explanationButton(word)}
